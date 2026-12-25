@@ -1,0 +1,202 @@
+/* ==========================================================================
+   record-my-learning · Reading view record rows
+   Scoped to rendered Markdown and NCL-owned hooks. No text is hidden, moved
+   or rewritten. src/ui/reading-view.ts only adds ncl-record-* classes and
+   data-ncl-* attributes after a conservative source-to-list mapping succeeds.
+   The :has(.ncl-ratio-bar) fallback is CSS-only and progressively enhanced.
+   ========================================================================== */
+
+/* Base row for reliably mapped records ------------------------------------ */
+
+.markdown-preview-view li.ncl-record-item,
+.markdown-rendered li.ncl-record-item {
+  --ncl-record-edge: var(
+    --ncl-border-strong,
+    var(--background-modifier-border-hover, var(--background-modifier-border))
+  );
+  box-sizing: border-box;
+  list-style: none;
+  max-width: 100%;
+  min-width: 0;
+  margin-block: 6px;
+  padding: 9px 12px 9px 13px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border));
+  border-inline-start: 3px solid var(--ncl-record-edge);
+  border-radius: var(--ncl-radius-md, var(--radius-m, 8px));
+  background-color: var(--ncl-surface-raised, var(--background-secondary));
+  box-shadow: var(--ncl-shadow-card, none);
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Tight and loose lists render differently; normalise only inside our row. */
+.markdown-preview-view li.ncl-record-item > p,
+.markdown-rendered li.ncl-record-item > p {
+  margin: 0;
+}
+
+/* Long links and mixed CJK/Latin summaries wrap inside narrow panes. */
+.markdown-preview-view li.ncl-record-item a,
+.markdown-rendered li.ncl-record-item a {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Provenance and state cues are supplementary. The original text already
+   carries "（已删除）", "（同步前快照）" / "（含同步前快照）", the "本地回退
+   （…）：" / "本地合并（…）：" label, the summary itself, or a ranged time
+   such as 09:12–18:40, so no state relies on color alone. */
+
+.markdown-preview-view li.ncl-record-item.ncl-record-kind-ai,
+.markdown-rendered li.ncl-record-item.ncl-record-kind-ai {
+  --ncl-record-edge: var(--ncl-accent, var(--interactive-accent));
+}
+
+.markdown-preview-view li.ncl-record-item.ncl-record-kind-local-fallback,
+.markdown-rendered li.ncl-record-item.ncl-record-kind-local-fallback,
+.markdown-preview-view li.ncl-record-item.ncl-record-kind-local-merge,
+.markdown-rendered li.ncl-record-item.ncl-record-kind-local-merge {
+  --ncl-record-edge: var(--ncl-warning, var(--color-orange, #d97706));
+}
+
+.markdown-preview-view li.ncl-record-item.ncl-record-deleted,
+.markdown-rendered li.ncl-record-item.ncl-record-deleted {
+  --ncl-record-edge: var(--ncl-text-faint, var(--text-faint));
+  border-block-style: dashed;
+  border-inline-end-style: dashed;
+  border-inline-start-style: dashed;
+}
+
+/* Merged rows also show their ranged time in the visible text. */
+.markdown-preview-view li.ncl-record-item.ncl-record-merged,
+.markdown-rendered li.ncl-record-item.ncl-record-merged {
+  border-inline-start-style: double;
+  border-inline-start-width: 4px;
+}
+
+.markdown-preview-view li.ncl-record-item.ncl-record-sealed,
+.markdown-rendered li.ncl-record-item.ncl-record-sealed {
+  border-inline-end: 3px dotted
+    var(--ncl-border-strong, var(--background-modifier-border-hover, var(--background-modifier-border)));
+}
+
+/* CSS-only fallback -------------------------------------------------------
+   Records containing the plugin's own ratio bar keep comfortable cards and
+   wrapping even when getSectionInfo() is unavailable (for example some embeds
+   or hover previews). Kept in a separate @supports block so browsers without
+   :has() ignore only this progressive rule and still receive the mapped
+   .ncl-record-item styling above. */
+
+@supports selector(:has(*)) {
+  .markdown-preview-view li:has(.ncl-ratio-bar),
+  .markdown-rendered li:has(.ncl-ratio-bar) {
+    box-sizing: border-box;
+    list-style: none;
+    max-width: 100%;
+    min-width: 0;
+    margin-block: 6px;
+    padding: 9px 12px 9px 13px;
+    border: 1px solid var(--ncl-border, var(--background-modifier-border));
+    border-inline-start: 3px solid
+      var(--ncl-border-strong, var(--background-modifier-border-hover, var(--background-modifier-border)));
+    border-radius: var(--ncl-radius-md, var(--radius-m, 8px));
+    background-color: var(--ncl-surface-raised, var(--background-secondary));
+    box-shadow: var(--ncl-shadow-card, none);
+    line-height: 1.7;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .markdown-preview-view li:has(.ncl-ratio-bar) > p,
+  .markdown-rendered li:has(.ncl-ratio-bar) > p {
+    margin: 0;
+  }
+
+  .markdown-preview-view li:has(.ncl-ratio-bar) a,
+  .markdown-rendered li:has(.ncl-ratio-bar) a {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+}
+
+/* Ratio bar refinements inside reading view (mapped and CSS-only fallback) - */
+
+.markdown-preview-view .ncl-ratio-bar,
+.markdown-rendered .ncl-ratio-bar {
+  display: inline-flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  width: 72px;
+  max-width: 100%;
+  height: 8px;
+  margin: 0 3px 0 4px;
+  padding: 0;
+  vertical-align: -1px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--ncl-radius-pill, var(--radius-l, 999px));
+  background-color: var(--ncl-surface-inset, var(--background-modifier-border));
+  box-shadow: none;
+  break-inside: avoid;
+}
+
+.markdown-preview-view .ncl-ratio-bar .ncl-ratio-seg,
+.markdown-rendered .ncl-ratio-bar .ncl-ratio-seg {
+  display: block;
+  height: 100%;
+  min-width: 1px;
+}
+
+.markdown-preview-view .ncl-ratio-bar .ncl-ratio-modified,
+.markdown-rendered .ncl-ratio-bar .ncl-ratio-modified {
+  background-color: var(--ncl-ratio-modified, var(--color-yellow, #eab308));
+}
+
+.markdown-preview-view .ncl-ratio-bar .ncl-ratio-added,
+.markdown-rendered .ncl-ratio-bar .ncl-ratio-added {
+  background-color: var(--ncl-ratio-added, var(--color-green, #22c55e));
+}
+
+.markdown-preview-view .ncl-ratio-bar .ncl-ratio-removed,
+.markdown-rendered .ncl-ratio-bar .ncl-ratio-removed {
+  background-color: var(--ncl-ratio-removed, var(--color-red, #ef4444));
+}
+
+/* Print: keep the three-colour bar and borders, avoid splitting a row -------- */
+
+@media print {
+  .markdown-preview-view li.ncl-record-item,
+  .markdown-rendered li.ncl-record-item {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+
+  .ncl-ratio-bar,
+  .ncl-ratio-bar .ncl-ratio-seg {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+@supports selector(:has(*)) {
+  @media print {
+    .markdown-preview-view li:has(.ncl-ratio-bar),
+    .markdown-rendered li:has(.ncl-ratio-bar) {
+      break-inside: avoid;
+      box-shadow: none;
+    }
+  }
+}
+
+/* This layer defines no animations; keep it that way for reduced motion. ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .markdown-preview-view li.ncl-record-item,
+  .markdown-rendered li.ncl-record-item {
+    transition: none !important;
+    animation: none !important;
+  }
+}

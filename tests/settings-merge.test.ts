@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import {
+  applySettingsInPlace,
+  cloneSettings,
+  mergeExternalSettings,
+  settingsEqual
+} from "../src/settings-merge";
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  type LedgerSettings
+} from "../src/settings-model";
+
+function make(overrides: Partial<LedgerSettings> = {}): LedgerSettings {
+  return {
+    ...DEFAULT_SETTINGS,
+    excludedFolders: [...DEFAULT_SETTINGS.excludedFolders],
+    ...overrides
+  };
+}
+
+describe("external settings three-way merge (D5)", () => {
+  it("adopts remote values when there are no local edits", () => {
+    const baseline = make();
+    const remote = make({
+      destinationRoot: "同步/记录",
+      aiModel: "remote-model",
+      showAiSummary: true
+    });
+    const merged = mergeExternalSettings(baseline, baseline, remote);
+    expect(merged).toEqual(remote);
+    expect(merged).not.toBe(remote);
+    expect(merged.excludedFolders).not.toBe(remote.excludedFolders);
+  });
+
+  it("keeps locally edited keys while adopting untouched remote keys", () => {
+    const baseline = make();
+    const current = cloneSettings(baseline);
+    current.aiModel = "local-model";
+    current.excludedFolders = ["草稿"];
+    const remote = make({
+      destinationRoot: "同步/记录",
+      aiModel: "remote-model",
+      showAiSummary: true,
+      autoCommitHours: 0.5,
+      excludedFolders: ["归档"]
+    });
+    const merged = mergeExternalSettings(baseline, current, remote);
+    expect(merged.aiModel).toBe("local-model");
+    expect(merged.excludedFolders).toEqual(["草稿"]);
+    expect(merged.destinationRoot).toBe("同步/记录");
+    expect(merged.showAiSummary).toBe(true);
+    expect(merged.autoCommitHours).toBe(0.5);
+    expect(merged.excludedFolders).not.toBe(current.excludedFolders);
+  });
+
+  it("keeps an explicit local showAiSummary toggle over a remote value", () => {
+    const baseline = make({ showAiSummary: true });
+    const current = cloneSettings(baseline);
+    current.showAiSummary = false;
+    const merged = mergeExternalSettings(baseline, current, baseline);
+    expect(merged.showAiSummary).toBe(false);
+  });
+
+  it("adopts an explicit remote showAiSummary true or false when untouched", () => {
+    const baseline = make({ showAiSummary: true });
+    const remoteFalse = make({ showAiSummary: false });
+    expect(
+      mergeExternalSettings(baseline, cloneSettings(baseline), remoteFalse).showAiSummary
+    ).toBe(false);
+    const remoteTrue = make({ showAiSummary: true });
+    expect(
+      mergeExternalSettings(make(), cloneSettings(make()), remoteTrue).showAiSummary
+    ).toBe(true);
+  });
+
+  it("keeps locally cleared autoCommitHours null", () => {
+    const baseline = make({ autoCommitHours: 2 });
+    const current = cloneSettings(baseline);
+    current.autoCommitHours = null;
+    const remote = make({ autoCommitHours: 6, destinationRoot: "远端" });
+    const merged = mergeExternalSettings(baseline, current, remote);
+    expect(merged.autoCommitHours).toBeNull();
+    expect(merged.destinationRoot).toBe("远端");
+  });
+
+  it("applies merged fields in place and keeps object identity", () => {
+    const target = make();
+    const source = make({ destinationRoot: "新目录", excludedFolders: ["a"] });
+    const originalRef = target;
+    applySettingsInPlace(target, source);
+    expect(target).toBe(originalRef);
+    expect(settingsEqual(target, source)).toBe(true);
+    target.excludedFolders.push("b");
+    expect(source.excludedFolders).toEqual(["a"]);
+  });
+
+  it("does not mutate baseline, current or remote inputs", () => {
+    const baseline = make();
+    const current = cloneSettings(baseline);
+    current.aiBaseUrl = "http://localhost:11434/v1";
+    const remote = normalizeSettings({
+      ...baseline,
+      destinationRoot: "remote",
+      excludedFolders: ["x"]
+    });
+    const before = JSON.stringify({ baseline, current, remote });
+    const merged = mergeExternalSettings(baseline, current, remote);
+    merged.excludedFolders.push("mutated");
+    merged.aiModel = "mutated";
+    expect(JSON.stringify({ baseline, current, remote })).toBe(before);
+  });
+
+  it("settingsEqual distinguishes every field", () => {
+    const base = make();
+    expect(settingsEqual(base, cloneSettings(base))).toBe(true);
+    const mutations: Array<Partial<LedgerSettings>> = [
+      { destinationRoot: "x" },
+      { pathTemplate: "YYYY" },
+      { autoCommitHours: 1 },
+      { excludedFolders: ["x"] },
+      { showWordCount: false },
+      { showRatioBar: false },
+      { showAiSummary: true },
+      { aiBaseUrl: "http://localhost/v1" },
+      { aiModel: "m" },
+      { aiTimeoutSec: 99 },
+      { onboardingDismissed: true }
+    ];
+    for (const mutation of mutations) {
+      expect(settingsEqual(base, make(mutation))).toBe(false);
+    }
+  });
+});

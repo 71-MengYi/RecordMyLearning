@@ -1,0 +1,427 @@
+/* ==========================================================================
+   record-my-learning · shared visual foundation
+   - --ncl-* tokens only; no Obsidian element is restyled globally.
+   - Tokens live on the plugin's own root scopes (panel, review, settings,
+     modals, status bar, ribbon, reading-view rows and ratio bars) — never on
+     body/html — so they resolve against Obsidian's active theme variables on
+     body and are inherited by every descendant. `.ncl-scope` is a generic
+     opt-in root for future plugin surfaces.
+   - Hardcoded fallback colors appear only where a theme lacks a variable.
+   ========================================================================== */
+
+.ncl-scope,
+.ncl-panel,
+.ncl-settings,
+.ncl-review,
+.ncl-conflict-modal,
+.ncl-confirm-modal,
+.ncl-status,
+.ncl-ribbon,
+.ncl-record-item,
+.ncl-ratio-bar {
+  color-scheme: inherit;
+
+  /* Surfaces and borders */
+  --ncl-surface: var(--background-primary, #ffffff);
+  --ncl-surface-raised: var(--background-primary-alt, var(--background-secondary, #f8f8fa));
+  --ncl-surface-inset: var(--background-secondary, #f3f4f6);
+  --ncl-border: var(--background-modifier-border, rgba(100, 110, 125, 0.24));
+  /* Interactive outlines: 82% muted + 18% surface lands around 3.4–4:1 on
+     both primary and raised surfaces in default light and dark themes. */
+  --ncl-border-strong: color-mix(in srgb, var(--text-muted, #586170) 82%, var(--ncl-surface));
+
+  /* Text */
+  --ncl-text: var(--text-normal, #23272f);
+  --ncl-text-muted: var(--text-muted, #586170);
+  /* A readable tertiary tone: only 5% toward the surface keeps 10–12px meta
+     text >= 4.5:1 on both primary and raised surfaces in light themes, while
+     staying visibly quieter than --ncl-text-muted. */
+  --ncl-text-faint: color-mix(in srgb, var(--text-muted, #586170) 95%, var(--ncl-surface));
+
+  /* Brand accent */
+  --ncl-accent: var(--interactive-accent, #6657c9);
+  --ncl-accent-strong: var(--interactive-accent-hover, #5747b5);
+  /* Accent used as text / icon colour on surfaces and accent-tinted pills:
+     mixed toward the theme text colour so it darkens on light themes and
+     lightens on dark themes, keeping >= 4.5:1 without changing the solid
+     --ncl-accent-strong used as a button hover fill. */
+  --ncl-accent-text: color-mix(in srgb, var(--interactive-accent-hover, #5747b5) 68%, var(--ncl-text, #23272f));
+  --ncl-accent-soft: color-mix(in srgb, var(--ncl-accent) 13%, transparent);
+  --ncl-accent-bg: color-mix(in srgb, var(--ncl-accent) 9%, transparent);
+  --ncl-on-accent: var(--text-on-accent, #ffffff);
+
+  /*
+   * Semantic states. Obsidian's default --color-green/orange/red are UI hues
+   * (too bright for small text on light surfaces). Mixing each hue with the
+   * theme's text color calibrates contrast in both polarities while remaining
+   * theme-driven: light themes darken the hue, dark themes lift it.
+   * Default-theme checks on tinted pills: >= 4.5:1 light and dark.
+   */
+  --ncl-success: color-mix(in srgb, var(--text-success, var(--color-green, #1d7a4f)) 56%, var(--ncl-text));
+  --ncl-success-bg: color-mix(in srgb, var(--ncl-success) 10%, transparent);
+  --ncl-warning: color-mix(in srgb, var(--text-warning, var(--color-orange, #9a5b00)) 56%, var(--ncl-text));
+  --ncl-warning-bg: color-mix(in srgb, var(--ncl-warning) 12%, transparent);
+  --ncl-danger: color-mix(in srgb, var(--text-error, var(--color-red, #bb3e4d)) 60%, var(--ncl-text));
+  --ncl-danger-bg: color-mix(in srgb, var(--ncl-danger) 10%, transparent);
+
+  /*
+   * Data language: yellow = rewritten, green = added, red = removed.
+   * 72% hue + 28% text keeps bars distinguishable from the track (>= 3:1 on
+   * the default light inset surface) and high-contrast on dark surfaces.
+   */
+  --ncl-ratio-modified: color-mix(in srgb, var(--color-yellow, #a97500) 72%, var(--ncl-text));
+  --ncl-ratio-added: color-mix(in srgb, var(--color-green, #2b8a59) 72%, var(--ncl-text));
+  --ncl-ratio-removed: color-mix(in srgb, var(--color-red, #c74a4a) 72%, var(--ncl-text));
+  --ncl-ratio-track: var(--background-modifier-border, rgba(100, 110, 125, 0.24));
+
+  /* Activity scale (review view): neutral → accent, never GitHub green */
+  --ncl-activity-0: var(--ncl-surface-inset);
+  --ncl-activity-1: color-mix(in srgb, var(--ncl-accent) 24%, var(--ncl-surface));
+  --ncl-activity-2: color-mix(in srgb, var(--ncl-accent) 46%, var(--ncl-surface));
+  --ncl-activity-3: color-mix(in srgb, var(--ncl-accent) 70%, var(--ncl-surface));
+  --ncl-activity-4: var(--ncl-accent);
+
+  /* Shape, elevation, type, motion */
+  --ncl-radius-sm: 6px;
+  --ncl-radius-md: 10px;
+  --ncl-radius-lg: 14px;
+  --ncl-radius-pill: 999px;
+  --ncl-shadow-card: var(--shadow-s, 0 1px 2px rgba(20, 24, 33, 0.06));
+  --ncl-font-ui: var(--font-interface, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --ncl-font-mono: var(--font-monospace, ui-monospace, SFMono-Regular, Consolas, monospace);
+  --ncl-transition: 140ms ease;
+  --ncl-focus-ring: 0 0 0 2px var(--ncl-surface), 0 0 0 4px var(--ncl-accent);
+
+  /* Spacing scale for plugin fragments */
+  --ncl-space-1: 4px;
+  --ncl-space-2: 8px;
+  --ncl-space-3: 12px;
+  --ncl-space-4: 16px;
+  --ncl-space-5: 20px;
+  --ncl-space-6: 24px;
+}
+
+.theme-dark :is(
+  .ncl-scope,
+  .ncl-panel,
+  .ncl-settings,
+  .ncl-review,
+  .ncl-conflict-modal,
+  .ncl-confirm-modal,
+  .ncl-status,
+  .ncl-ribbon,
+  .ncl-record-item,
+  .ncl-ratio-bar
+) {
+  --ncl-shadow-card: var(--shadow-s, 0 1px 2px rgba(0, 0, 0, 0.24));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    .ncl-scope,
+    .ncl-panel,
+    .ncl-settings,
+    .ncl-review,
+    .ncl-conflict-modal,
+    .ncl-confirm-modal,
+    .ncl-status,
+    .ncl-ribbon,
+    .ncl-record-item,
+    .ncl-ratio-bar
+  ) {
+    --ncl-transition: 0ms linear;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Base buttons (button.ncl-button only — no bare button selectors)
+   -------------------------------------------------------------------------- */
+
+button.ncl-button {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  height: auto;
+  margin: 0;
+  padding: 7px 13px;
+  border: 1px solid var(--ncl-border-strong);
+  border-radius: var(--ncl-radius-md);
+  background: var(--ncl-surface-raised);
+  color: var(--ncl-text);
+  font-family: var(--ncl-font-ui);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-decoration: none;
+  text-shadow: none;
+  white-space: nowrap;
+  box-shadow: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--ncl-transition),
+    border-color var(--ncl-transition),
+    color var(--ncl-transition),
+    box-shadow var(--ncl-transition),
+    transform var(--ncl-transition);
+}
+
+button.ncl-button:hover:not(:disabled) {
+  background: var(--ncl-surface-inset);
+  border-color: var(--ncl-text-muted);
+  color: var(--ncl-text);
+}
+
+button.ncl-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button.ncl-button:focus-visible {
+  outline: none;
+  box-shadow: var(--ncl-focus-ring);
+}
+
+button.ncl-button:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+button.ncl-button.is-loading,
+button.ncl-button[aria-busy="true"] {
+  cursor: progress;
+}
+
+button.ncl-button-primary {
+  background: var(--ncl-accent);
+  border-color: var(--ncl-accent);
+  color: var(--ncl-on-accent);
+  font-weight: 650;
+}
+
+button.ncl-button-primary:hover:not(:disabled) {
+  background: var(--ncl-accent-strong);
+  border-color: var(--ncl-accent-strong);
+  color: var(--ncl-on-accent);
+}
+
+button.ncl-button-primary:active:not(:disabled) {
+  background: var(--ncl-accent-strong);
+  border-color: var(--ncl-accent-strong);
+}
+
+button.ncl-button-secondary {
+  background: var(--ncl-surface-raised);
+  color: var(--ncl-text);
+}
+
+button.ncl-button-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ncl-text-muted);
+  font-weight: 500;
+}
+
+button.ncl-button-ghost:hover:not(:disabled) {
+  background: var(--ncl-surface-inset);
+  border-color: transparent;
+  color: var(--ncl-text);
+}
+
+button.ncl-button-danger {
+  background: var(--ncl-surface-raised);
+  border-color: color-mix(in srgb, var(--ncl-danger) 34%, var(--ncl-border));
+  color: var(--ncl-danger);
+}
+
+button.ncl-button-danger:hover:not(:disabled) {
+  background: var(--ncl-danger-bg);
+  border-color: color-mix(in srgb, var(--ncl-danger) 52%, var(--ncl-border));
+  color: var(--ncl-danger);
+}
+
+button.ncl-button-danger-text {
+  color: var(--ncl-danger);
+}
+
+button.ncl-button-ghost.ncl-button-danger-text:hover:not(:disabled) {
+  background: var(--ncl-danger-bg);
+  color: var(--ncl-danger);
+}
+
+button.ncl-button-sm {
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: var(--ncl-radius-sm);
+  font-size: 12px;
+}
+
+button.ncl-button-block {
+  width: 100%;
+}
+
+.ncl-button-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+}
+
+.ncl-button-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ncl-button-label {
+  min-width: 0;
+}
+
+.ncl-button-spinner {
+  width: 13px;
+  height: 13px;
+  border-width: 2px;
+}
+
+/* --------------------------------------------------------------------------
+   Chips, badges, busy indicator and utility classes
+   -------------------------------------------------------------------------- */
+
+.ncl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  padding: 3px 9px;
+  border: 1px solid var(--ncl-border);
+  border-radius: var(--ncl-radius-pill);
+  background: var(--ncl-surface-raised);
+  color: var(--ncl-text-muted);
+  font-family: var(--ncl-font-ui);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+button.ncl-chip {
+  min-height: 32px;
+  border-color: var(--ncl-border-strong);
+  cursor: pointer;
+}
+
+button.ncl-chip:hover:not(:disabled) {
+  border-color: var(--ncl-border-strong);
+  color: var(--ncl-text);
+}
+
+button.ncl-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ncl-focus-ring);
+}
+
+.ncl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--ncl-radius-pill);
+  background: var(--ncl-surface-inset);
+  color: var(--ncl-text-muted);
+  font-family: var(--ncl-font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.ncl-badge-neutral {
+  background: var(--ncl-surface-inset);
+  border-color: var(--ncl-border);
+  color: var(--ncl-text-muted);
+}
+
+.ncl-badge-accent {
+  background: var(--ncl-accent-soft);
+  border-color: color-mix(in srgb, var(--ncl-accent) 24%, transparent);
+  color: var(--ncl-accent-text);
+}
+
+.ncl-badge-success {
+  background: var(--ncl-success-bg);
+  border-color: color-mix(in srgb, var(--ncl-success) 24%, transparent);
+  color: var(--ncl-success);
+}
+
+.ncl-badge-warning {
+  background: var(--ncl-warning-bg);
+  border-color: color-mix(in srgb, var(--ncl-warning) 26%, transparent);
+  color: var(--ncl-warning);
+}
+
+.ncl-badge-danger {
+  background: var(--ncl-danger-bg);
+  border-color: color-mix(in srgb, var(--ncl-danger) 26%, transparent);
+  color: var(--ncl-danger);
+}
+
+.ncl-spinner {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ncl-spin 720ms linear infinite;
+}
+
+@keyframes ncl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ncl-visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ncl-spinner {
+    animation: none;
+    border-style: dashed;
+    border-right-color: currentColor;
+  }
+
+  button.ncl-button {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  button.ncl-button,
+  .ncl-chip,
+  .ncl-badge {
+    border: 1px solid ButtonText;
+  }
+}

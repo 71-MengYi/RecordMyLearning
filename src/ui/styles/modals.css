@@ -1,0 +1,928 @@
+/* record-my-learning · modal fragment (Wave 1)
+ * Scoped under .ncl-conflict-modal / .ncl-confirm-modal. Tokens come from the
+ * shared .ncl-* layer when present; every reference falls back to Obsidian's
+ * own theme variables so the modals also work before tokens load.
+ */
+
+.ncl-conflict-modal,
+.ncl-confirm-modal {
+  --ncl-modal-raised: var(--ncl-surface-raised, var(--background-secondary, var(--background-primary)));
+  --ncl-modal-inset: var(--ncl-surface-inset, var(--background-primary));
+  --ncl-modal-border: var(--ncl-border, var(--background-modifier-border));
+  --ncl-modal-border-strong: var(
+    --ncl-border-strong,
+    var(--background-modifier-border-hover, var(--background-modifier-border))
+  );
+  --ncl-modal-text: var(--ncl-text, var(--text-normal));
+  --ncl-modal-muted: var(--ncl-text-muted, var(--text-muted));
+  --ncl-modal-faint: var(--ncl-text-faint, var(--text-faint, var(--text-muted)));
+  --ncl-modal-accent: var(--ncl-accent, var(--interactive-accent, var(--text-accent)));
+  --ncl-modal-accent-strong: var(
+    --ncl-accent-text,
+    color-mix(in srgb, var(--ncl-accent-strong, var(--text-accent-hover, var(--interactive-accent))) 68%, var(--ncl-modal-text))
+  );
+  --ncl-modal-accent-soft: var(--ncl-accent-soft, var(--background-modifier-hover));
+  --ncl-modal-accent-bg: var(
+    --ncl-accent-bg,
+    rgba(var(--color-blue-rgb, 137, 160, 255), 0.14)
+  );
+  --ncl-modal-danger: var(--ncl-danger, var(--text-error, #d1242f));
+  --ncl-modal-danger-bg: var(--ncl-danger-bg, rgba(var(--color-red-rgb, 233, 49, 71), 0.1));
+  --ncl-modal-warning: var(--ncl-warning, var(--text-warning, var(--color-orange, #d9822b)));
+  --ncl-modal-warning-bg: var(
+    --ncl-warning-bg,
+    rgba(var(--color-orange-rgb, 233, 151, 63), 0.14)
+  );
+  --ncl-modal-success: var(--ncl-success, var(--text-success, var(--color-green, #1a7f37)));
+  --ncl-modal-success-bg: var(
+    --ncl-success-bg,
+    rgba(var(--color-green-rgb, 26, 127, 55), 0.14)
+  );
+  --ncl-modal-radius-sm: var(--ncl-radius-sm, 8px);
+  --ncl-modal-radius-md: var(--ncl-radius-md, 10px);
+  --ncl-modal-radius-lg: var(--ncl-radius-lg, 12px);
+  --ncl-modal-radius-pill: var(--ncl-radius-pill, 999px);
+  --ncl-modal-mono: var(
+    --ncl-font-mono,
+    var(--font-monospace, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)
+  );
+  --ncl-modal-shadow: var(--ncl-shadow-card, 0 2px 10px rgba(0, 0, 0, 0.12));
+  --ncl-modal-ease: 150ms ease;
+}
+
+.ncl-conflict-modal {
+  width: min(560px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+}
+
+.ncl-confirm-modal {
+  width: min(460px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+}
+
+.ncl-conflict-modal [hidden],
+.ncl-confirm-modal [hidden] {
+  display: none !important;
+}
+
+.ncl-conflict-modal .modal-content,
+.ncl-confirm-modal .modal-content {
+  color: var(--ncl-modal-text);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.ncl-conflict-modal .modal-title,
+.ncl-confirm-modal .modal-title {
+  color: var(--ncl-modal-text);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+/* Shared button system ----------------------------------------------------- */
+
+.ncl-conflict-modal .ncl-modal-button,
+.ncl-confirm-modal .ncl-modal-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: auto;
+  min-height: 34px;
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--ncl-modal-border-strong);
+  border-radius: var(--ncl-modal-radius-sm);
+  background: var(--ncl-modal-raised);
+  color: var(--ncl-modal-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    background-color var(--ncl-modal-ease),
+    border-color var(--ncl-modal-ease),
+    color var(--ncl-modal-ease),
+    box-shadow var(--ncl-modal-ease),
+    filter var(--ncl-modal-ease);
+}
+
+.ncl-conflict-modal .ncl-modal-button:not(:disabled):hover,
+.ncl-confirm-modal .ncl-modal-button:not(:disabled):hover {
+  background: var(--ncl-modal-accent-soft);
+  border-color: var(--ncl-modal-border-strong);
+  color: var(--ncl-modal-text);
+}
+
+.ncl-conflict-modal .ncl-modal-button:not(:disabled):active,
+.ncl-confirm-modal .ncl-modal-button:not(:disabled):active {
+  background: var(--ncl-modal-accent-soft);
+}
+
+.ncl-conflict-modal .ncl-modal-button:focus-visible,
+.ncl-confirm-modal .ncl-modal-button:focus-visible {
+  outline: 2px solid var(--ncl-modal-accent);
+  outline-offset: 2px;
+}
+
+.ncl-conflict-modal .ncl-modal-button:disabled,
+.ncl-confirm-modal .ncl-modal-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+  box-shadow: none;
+  filter: none;
+}
+
+.ncl-modal-button .ncl-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.ncl-modal-button .ncl-btn-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ncl-modal-button .ncl-btn-label {
+  display: inline-block;
+}
+
+/* Filled actions (empty-state close, ConfirmModal) */
+
+.ncl-conflict-modal .ncl-modal-button.mod-cta,
+.ncl-confirm-modal .ncl-modal-button.mod-cta,
+.ncl-confirm-modal .ncl-modal-button--primary {
+  background: var(--ncl-modal-accent);
+  border-color: var(--ncl-modal-accent);
+  color: var(--text-on-accent, #fff);
+  font-weight: 600;
+}
+
+.ncl-conflict-modal .ncl-modal-button.mod-cta:not(:disabled):hover,
+.ncl-confirm-modal .ncl-modal-button.mod-cta:not(:disabled):hover,
+.ncl-confirm-modal .ncl-modal-button--primary:not(:disabled):hover {
+  background: var(--ncl-modal-accent);
+  border-color: var(--ncl-modal-accent);
+  color: var(--text-on-accent, #fff);
+  filter: brightness(1.06);
+}
+
+.ncl-conflict-modal .ncl-modal-button.mod-cta:not(:disabled):active,
+.ncl-confirm-modal .ncl-modal-button.mod-cta:not(:disabled):active,
+.ncl-confirm-modal .ncl-modal-button--primary:not(:disabled):active {
+  filter: brightness(0.95);
+}
+
+.ncl-confirm-modal .ncl-modal-button.mod-warning,
+.ncl-confirm-modal .ncl-modal-button--danger {
+  /* Destructive action: tinted danger surface + danger text. A filled light
+     "danger" hue with white text drops to ~2.6:1 in dark themes, so this
+     stays legible in every polarity and still reads as the warning action. */
+  background: var(--ncl-modal-danger-bg);
+  border-color: var(--ncl-modal-danger);
+  color: var(--ncl-modal-danger);
+  font-weight: 600;
+}
+
+.ncl-confirm-modal .ncl-modal-button.mod-warning:not(:disabled):hover,
+.ncl-confirm-modal .ncl-modal-button--danger:not(:disabled):hover {
+  background: color-mix(in srgb, var(--ncl-modal-danger) 20%, transparent);
+  border-color: var(--ncl-modal-danger);
+  color: var(--ncl-modal-danger);
+  filter: none;
+}
+
+.ncl-confirm-modal .ncl-modal-button.mod-warning:not(:disabled):active,
+.ncl-confirm-modal .ncl-modal-button--danger:not(:disabled):active {
+  background: color-mix(in srgb, var(--ncl-modal-danger) 26%, transparent);
+  filter: none;
+}
+
+/* Quiet footer actions (ConflictModal) */
+
+.ncl-conflict-modal .ncl-modal-button--ghost {
+  min-height: 32px;
+  padding: 5px 10px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ncl-modal-muted);
+  font-weight: 500;
+}
+
+.ncl-conflict-modal .ncl-modal-button--ghost:not(:disabled):hover {
+  border-color: transparent;
+  background: var(--ncl-modal-accent-soft);
+  color: var(--ncl-modal-text);
+}
+
+.ncl-conflict-modal .ncl-conflict-open {
+  color: var(--ncl-modal-text);
+}
+
+.ncl-conflict-modal .ncl-modal-button:disabled .ncl-btn-icon {
+  opacity: 0.7;
+}
+
+/* Conflict modal: copy ------------------------------------------------------ */
+
+.ncl-conflict-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ncl-conflict-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ncl-conflict-modal .ncl-conflict-reason {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.65;
+  color: var(--ncl-modal-text);
+  overflow-wrap: anywhere;
+}
+
+.ncl-conflict-modal .ncl-conflict-detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ncl-modal-muted);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Status card */
+
+.ncl-conflict-modal .ncl-conflict-status {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ncl-modal-border);
+  border-radius: var(--ncl-modal-radius-lg);
+  background: var(--ncl-modal-raised);
+}
+
+.ncl-conflict-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+}
+
+.ncl-conflict-fact {
+  min-width: 0;
+}
+
+.ncl-conflict-fact-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  margin-bottom: 3px;
+}
+
+.ncl-conflict-label {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: var(--ncl-modal-muted);
+}
+
+.ncl-conflict-modal .ncl-conflict-target {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--ncl-modal-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ncl-modal-text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.ncl-conflict-target-flag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: var(--ncl-modal-radius-pill);
+  background: var(--ncl-modal-danger-bg);
+  color: var(--ncl-modal-danger);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.ncl-conflict-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  min-width: 0;
+}
+
+.ncl-conflict-meta .ncl-conflict-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+}
+
+.ncl-conflict-time {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ncl-modal-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ncl-conflict-modal .ncl-conflict-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ncl-modal-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ncl-conflict-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+  border-radius: var(--ncl-modal-radius-pill);
+  background: var(--ncl-modal-success-bg);
+  color: var(--ncl-modal-success);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.ncl-conflict-badge-mark {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.ncl-conflict-summary-text {
+  overflow-wrap: anywhere;
+}
+
+/* Pending paths (all entries, scrollable) */
+
+.ncl-conflict-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--ncl-modal-border);
+}
+
+.ncl-conflict-pending[hidden] {
+  display: none;
+}
+
+.ncl-conflict-pending-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ncl-conflict-pending-count {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ncl-modal-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ncl-conflict-modal .ncl-conflict-pending-list {
+  box-sizing: border-box;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: min(30vh, 240px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  background: var(--ncl-modal-inset);
+  border: 1px solid var(--ncl-modal-border-strong);
+  border-radius: var(--ncl-modal-radius-sm);
+}
+
+.ncl-conflict-modal .ncl-conflict-pending-list:focus-visible {
+  outline: 2px solid var(--ncl-modal-accent);
+  outline-offset: 1px;
+}
+
+.ncl-conflict-pending-item {
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-family: var(--ncl-modal-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ncl-modal-text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ncl-conflict-pending-item + .ncl-conflict-pending-item {
+  margin-top: 1px;
+}
+
+/* Choice cards */
+
+.ncl-conflict-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ncl-modal-border-strong);
+  border-radius: var(--ncl-modal-radius-md);
+  background: var(--ncl-modal-raised);
+  color: var(--ncl-modal-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    border-color var(--ncl-modal-ease),
+    background-color var(--ncl-modal-ease),
+    box-shadow var(--ncl-modal-ease),
+    transform var(--ncl-modal-ease);
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice--primary {
+  border-color: var(--ncl-modal-accent);
+  box-shadow: inset 3px 0 0 0 var(--ncl-modal-accent);
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice:not(:disabled):hover {
+  border-color: var(--ncl-modal-border-strong);
+  background: var(--ncl-modal-accent-soft);
+  transform: translateY(-1px);
+  box-shadow: var(--ncl-modal-shadow);
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice--primary:not(:disabled):hover {
+  border-color: var(--ncl-modal-accent);
+  background: var(--ncl-modal-accent-bg);
+  box-shadow:
+    inset 3px 0 0 0 var(--ncl-modal-accent),
+    var(--ncl-modal-shadow);
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice:not(:disabled):active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice--primary:not(:disabled):active {
+  box-shadow: inset 3px 0 0 0 var(--ncl-modal-accent);
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice:focus-visible {
+  outline: 2px solid var(--ncl-modal-accent);
+  outline-offset: 2px;
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice:disabled {
+  cursor: default;
+  opacity: 0.55;
+  transform: none;
+  box-shadow: none;
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice--primary:disabled {
+  border-color: var(--ncl-modal-border);
+  box-shadow: inset 3px 0 0 0 color-mix(in srgb, var(--ncl-modal-accent) 45%, transparent);
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice--primary.is-busy:disabled {
+  opacity: 0.92;
+  cursor: progress;
+  border-color: var(--ncl-modal-accent);
+  box-shadow: inset 3px 0 0 0 var(--ncl-modal-accent);
+}
+
+.ncl-conflict-modal button.ncl-conflict-choice--secondary.is-busy:disabled {
+  opacity: 0.92;
+  cursor: progress;
+  border-color: var(--ncl-modal-border-strong);
+}
+
+.ncl-conflict-choice-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  border: 1px solid var(--ncl-modal-border);
+  border-radius: var(--ncl-modal-radius-sm);
+  background: var(--ncl-modal-inset);
+  color: var(--ncl-modal-muted);
+}
+
+.ncl-conflict-choice--primary .ncl-conflict-choice-icon {
+  border-color: transparent;
+  background: var(--ncl-modal-accent-bg);
+  color: var(--ncl-modal-accent-strong);
+}
+
+.ncl-conflict-choice-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.ncl-conflict-choice-glyph svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.9;
+}
+
+.ncl-conflict-spinner {
+  display: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ncl-modal-spin 0.8s linear infinite;
+}
+
+.ncl-conflict-choice.is-busy .ncl-conflict-choice-glyph {
+  display: none;
+}
+
+.ncl-conflict-choice.is-busy .ncl-conflict-spinner {
+  display: inline-block;
+}
+
+.ncl-conflict-choice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ncl-conflict-choice-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.ncl-conflict-choice-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ncl-modal-text);
+}
+
+.ncl-conflict-choice-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: var(--ncl-modal-radius-pill);
+  background: var(--ncl-modal-accent-bg);
+  color: var(--ncl-modal-accent-strong);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.7;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.ncl-conflict-choice-desc {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--ncl-modal-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Inline feedback & busy status */
+
+.ncl-conflict-modal .ncl-modal-message,
+.ncl-confirm-modal .ncl-modal-message {
+  margin: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ncl-modal-muted);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ncl-conflict-modal .ncl-modal-message:empty,
+.ncl-confirm-modal .ncl-modal-message:empty {
+  display: none;
+}
+
+.ncl-conflict-modal .ncl-modal-message.is-error,
+.ncl-confirm-modal .ncl-modal-message.is-error {
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-left: 3px solid var(--ncl-modal-danger);
+  border-radius: var(--ncl-modal-radius-sm);
+  background: var(--ncl-modal-danger-bg);
+  color: var(--ncl-modal-danger);
+  font-weight: 500;
+}
+
+.ncl-conflict-feedback:focus,
+.ncl-confirm-error:focus {
+  outline: none;
+}
+
+.ncl-conflict-modal .ncl-modal-status,
+.ncl-confirm-modal .ncl-modal-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ncl-modal-muted);
+}
+
+.ncl-conflict-modal .ncl-modal-status:empty,
+.ncl-confirm-modal .ncl-modal-status:empty {
+  display: none;
+}
+
+.ncl-modal-status:focus {
+  outline: none;
+}
+
+.ncl-modal-status::before {
+  content: "";
+  flex: 0 0 12px;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ncl-modal-spin 0.8s linear infinite;
+}
+
+/* Footer, empty state, confirm body */
+
+.ncl-conflict-modal .ncl-conflict-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.ncl-conflict-footer-hint {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ncl-modal-muted);
+}
+
+.ncl-conflict-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ncl-conflict-modal .ncl-modal-lead,
+.ncl-confirm-modal .ncl-modal-lead {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ncl-modal-text);
+  overflow-wrap: anywhere;
+}
+
+.ncl-conflict-empty {
+  gap: 12px;
+}
+
+.ncl-conflict-modal .ncl-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ncl-confirm-modal .ncl-confirm-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ncl-modal-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ncl-confirm-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--ncl-modal-radius-sm);
+  background: var(--ncl-modal-warning-bg);
+  color: var(--ncl-modal-warning);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.ncl-confirm-warning-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--ncl-modal-warning);
+  color: var(--ncl-modal-raised);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+.ncl-confirm-warning-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ncl-confirm-modal .ncl-confirm-error {
+  margin-top: 12px;
+}
+
+.ncl-confirm-modal .ncl-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.ncl-confirm-modal .ncl-confirm-cancel {
+  min-width: 72px;
+}
+
+.ncl-confirm-modal .ncl-confirm-confirm {
+  min-width: 96px;
+}
+
+@keyframes ncl-modal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Narrow screens: full-width stacked actions --------------------------------- */
+
+@media (max-width: 640px) {
+  .ncl-conflict-meta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .ncl-conflict-modal .ncl-conflict-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ncl-conflict-footer-hint {
+    flex: 0 0 auto;
+  }
+
+  .ncl-conflict-footer-actions {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: stretch;
+    margin-left: 0;
+  }
+
+  .ncl-conflict-modal .ncl-conflict-footer-actions .ncl-modal-button,
+  .ncl-conflict-modal .ncl-modal-actions .ncl-modal-button,
+  .ncl-confirm-modal .ncl-modal-actions .ncl-modal-button {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .ncl-conflict-modal .ncl-modal-actions,
+  .ncl-confirm-modal .ncl-modal-actions {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: stretch;
+  }
+
+  .ncl-conflict-modal button.ncl-conflict-choice {
+    padding: 11px 12px;
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ncl-conflict-modal button.ncl-conflict-choice,
+  .ncl-conflict-modal .ncl-modal-button,
+  .ncl-confirm-modal .ncl-modal-button {
+    transition: none;
+  }
+
+  .ncl-conflict-modal button.ncl-conflict-choice:not(:disabled):hover {
+    transform: none;
+  }
+
+  .ncl-conflict-spinner,
+  .ncl-modal-status::before {
+    animation: none;
+  }
+}

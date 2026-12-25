@@ -1,0 +1,1722 @@
+/* ==========================================================================
+   record-my-learning · settings tab
+   Scoped under .ncl-settings. Shared semantic tokens come from 00-tokens.css
+   with Obsidian native variables as fallbacks so the fragment works alone.
+   ========================================================================== */
+
+.ncl-settings {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 900px;
+  padding-bottom: 40px;
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-family: var(--ncl-font-ui, var(--font-interface, var(--font-ui, inherit)));
+  line-height: 1.6;
+}
+
+.ncl-settings *,
+.ncl-settings *::before,
+.ncl-settings *::after {
+  box-sizing: border-box;
+}
+
+.ncl-settings .ncl-settings-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Header ------------------------------------------------------------------- */
+
+.ncl-settings .ncl-settings-header {
+  margin-bottom: 4px;
+}
+
+.ncl-settings .ncl-settings-header h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+}
+
+.ncl-settings .ncl-settings-tagline {
+  margin: 0;
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.7;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+}
+
+/* Native Setting rows ------------------------------------------------------ */
+
+.ncl-settings .setting-item {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top-color: var(--ncl-border, var(--background-modifier-border, #d0d7de));
+}
+
+.ncl-settings .setting-item-info {
+  flex: 1 1 230px;
+  min-width: 0;
+}
+
+.ncl-settings .setting-item-name {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: var(--font-ui-medium, 14px);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ncl-settings .setting-item-description {
+  margin-top: 3px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.7;
+}
+
+.ncl-settings .setting-item-control {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ncl-settings .setting-item:is(.set-heading, .setting-item-heading) {
+  margin-top: 28px;
+  padding: 0 0 8px;
+  border-top: none;
+  border-bottom: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.ncl-settings .setting-item:is(.set-heading, .setting-item-heading) .setting-item-info {
+  flex: 1 1 auto;
+}
+
+.ncl-settings .setting-item:is(.set-heading, .setting-item-heading) .setting-item-name {
+  margin: 0;
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+.ncl-settings .setting-item:is(.set-heading, .setting-item-heading) .setting-item-control {
+  display: none;
+}
+
+.ncl-settings .setting-item.ncl-settings-row--wide .setting-item-info {
+  flex: 1 1 240px;
+}
+
+.ncl-settings .setting-item.ncl-settings-row--wide .setting-item-control {
+  flex: 1 1 300px;
+  max-width: 440px;
+  justify-content: flex-end;
+}
+
+.ncl-settings .setting-item.ncl-settings-row--narrow .setting-item-control {
+  flex: 0 1 auto;
+}
+
+/* Inputs ------------------------------------------------------------------- */
+
+.ncl-settings .setting-item-control .ncl-settings-input {
+  min-height: 34px;
+  padding: 5px 10px;
+  /* Interactive field outline meets >= 3:1 against the dialog surface. */
+  border: 1px solid var(--ncl-border-strong, var(--background-modifier-border-hover, #b6bdc7));
+  border-radius: var(--ncl-radius-sm, 6px);
+  background: var(--ncl-surface, var(--background-primary, #ffffff));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-family: inherit;
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.5;
+  box-shadow: none;
+  transition:
+    border-color var(--ncl-transition, 150ms ease),
+    box-shadow var(--ncl-transition, 150ms ease);
+}
+
+.ncl-settings .setting-item.ncl-settings-row--wide .setting-item-control .ncl-settings-input {
+  flex: 1 1 240px;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ncl-settings .setting-item.ncl-settings-row--narrow .setting-item-control .ncl-settings-input {
+  flex: 0 1 170px;
+  width: 170px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ncl-settings .setting-item-control .ncl-settings-input:hover {
+  border-color: var(--ncl-text-muted, var(--text-muted, #57606a));
+}
+
+.ncl-settings .setting-item-control .ncl-settings-input:focus {
+  border-color: var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  box-shadow: 0 0 0 2px var(--ncl-accent-bg, var(--background-modifier-hover, rgba(111, 91, 211, 0.18)));
+  outline: none;
+}
+
+.ncl-settings .setting-item-control .ncl-settings-input:focus-visible {
+  outline: 2px solid var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  outline-offset: 2px;
+}
+
+.ncl-settings .setting-item-control .ncl-settings-input.is-invalid {
+  border-color: var(--ncl-danger, var(--text-error, #d1242f));
+}
+
+.ncl-settings .setting-item-control .ncl-settings-input.is-invalid:focus {
+  box-shadow: 0 0 0 2px var(--ncl-danger-bg, rgba(209, 36, 47, 0.12));
+}
+
+.ncl-settings .setting-item-control .ncl-settings-input--mono,
+.ncl-settings .setting-item-control .ncl-settings-textarea {
+  font-family: var(--ncl-font-mono, var(--font-monospace, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace));
+  font-size: var(--font-smaller, 12px);
+}
+
+.ncl-settings .setting-item-control .ncl-settings-textarea {
+  min-height: 82px;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+.ncl-settings .setting-item-control .ncl-settings-input::placeholder {
+  color: var(--ncl-text-faint, var(--text-faint, #6e7781));
+  opacity: 1;
+}
+
+.ncl-settings .ncl-settings-eye-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.ncl-settings .ncl-settings-eye-button:focus-visible,
+.ncl-settings .ncl-settings-test-button:focus-visible {
+  outline: 2px solid var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  outline-offset: 2px;
+}
+
+.ncl-settings .ncl-settings-test-button {
+  min-height: 34px;
+  border: 1px solid var(--ncl-border-strong, var(--background-modifier-border-hover, #b6bdc7));
+  border-radius: var(--ncl-radius-sm, 6px);
+  background: var(--ncl-surface, var(--background-primary, #ffffff));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  box-shadow: none;
+}
+
+.ncl-settings .ncl-settings-test-button:hover:not(:disabled) {
+  border-color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  background: var(--ncl-surface-raised, var(--background-secondary, #f6f8fa));
+}
+
+.ncl-settings .ncl-settings-test-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Buttons (scoped, never global) ------------------------------------------- */
+
+.ncl-settings .ncl-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  max-width: 100%;
+  padding: 6px 14px;
+  border-radius: var(--ncl-radius-md, 8px);
+  font-family: inherit;
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ncl-transition, 150ms ease),
+    border-color var(--ncl-transition, 150ms ease),
+    color var(--ncl-transition, 150ms ease),
+    box-shadow var(--ncl-transition, 150ms ease);
+}
+
+.ncl-settings .ncl-settings-btn:focus-visible {
+  outline: 2px solid var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  outline-offset: 2px;
+}
+
+.ncl-settings .ncl-settings-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ncl-settings .ncl-settings-btn.ncl-settings-btn-secondary {
+  border: 1px solid var(--ncl-border-strong, var(--background-modifier-border-hover, #b6bdc7));
+  background: var(--ncl-surface, var(--background-primary, #ffffff));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  box-shadow: none;
+}
+
+.ncl-settings .ncl-settings-btn.ncl-settings-btn-secondary:hover:not(:disabled) {
+  border-color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  background: var(--ncl-surface-raised, var(--background-secondary, #f6f8fa));
+}
+
+.ncl-settings .ncl-settings-btn.ncl-settings-btn-ghost {
+  padding-inline: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  box-shadow: none;
+}
+
+.ncl-settings .ncl-settings-btn.ncl-settings-btn-ghost:hover:not(:disabled) {
+  background: var(--ncl-accent-soft, var(--background-modifier-hover, rgba(127, 127, 127, 0.12)));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+}
+
+/* Primary / warning actions: the TS helper adds Obsidian's mod-cta / mod-warning
+   to the same .ncl-settings-btn class. Stating the tokens explicitly keeps
+   these buttons consistent with the panel and review actions across themes. */
+
+.ncl-settings .ncl-settings-btn.mod-cta {
+  border: 1px solid var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  background: var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  color: var(--ncl-on-accent, var(--text-on-accent, #ffffff));
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.ncl-settings .ncl-settings-btn.mod-cta:hover:not(:disabled) {
+  border-color: var(--ncl-accent-strong, var(--interactive-accent-hover, #5b4ac4));
+  background: var(--ncl-accent-strong, var(--interactive-accent-hover, #5b4ac4));
+  color: var(--ncl-on-accent, var(--text-on-accent, #ffffff));
+}
+
+.ncl-settings .ncl-settings-btn.mod-cta:active:not(:disabled) {
+  border-color: var(--ncl-accent-strong, var(--interactive-accent-hover, #5b4ac4));
+  background: var(--ncl-accent-strong, var(--interactive-accent-hover, #5b4ac4));
+}
+
+.ncl-settings .ncl-settings-btn.mod-warning {
+  border: 1px solid var(--ncl-danger, var(--text-error, #d1242f));
+  background: var(--ncl-danger-bg, color-mix(in srgb, var(--text-error, #d1242f) 10%, transparent));
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.ncl-settings .ncl-settings-btn.mod-warning:hover:not(:disabled) {
+  border-color: var(--ncl-danger, var(--text-error, #d1242f));
+  background: color-mix(in srgb, var(--ncl-danger, var(--text-error, #d1242f)) 16%, transparent);
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+}
+
+.ncl-settings .ncl-settings-btn.ncl-settings-btn-compact {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: var(--font-ui-smaller, 12px);
+}
+
+.ncl-settings .ncl-settings-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.ncl-settings .ncl-settings-btn-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Chips / presets ---------------------------------------------------------- */
+
+.ncl-settings .ncl-settings-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.ncl-settings .ncl-settings-chips-label {
+  flex: 0 0 auto;
+  margin-right: 2px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+}
+
+.ncl-settings .ncl-settings-chips .ncl-settings-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--ncl-border-strong, var(--background-modifier-border-hover, #b6bdc7));
+  border-radius: var(--ncl-radius-pill, 999px);
+  background: var(--ncl-surface, var(--background-primary, #ffffff));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-family: inherit;
+  font-size: var(--font-ui-smaller, 12px);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    background-color var(--ncl-transition, 150ms ease),
+    border-color var(--ncl-transition, 150ms ease),
+    color var(--ncl-transition, 150ms ease);
+}
+
+.ncl-settings .ncl-settings-chips .ncl-settings-chip:hover {
+  border-color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  background: var(--ncl-surface-raised, var(--background-secondary, #f6f8fa));
+}
+
+.ncl-settings .ncl-settings-chips .ncl-settings-chip:focus-visible {
+  outline: 2px solid var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  outline-offset: 2px;
+}
+
+.ncl-settings .ncl-settings-chips .ncl-settings-chip.is-active,
+.ncl-settings .ncl-settings-chips .ncl-settings-chip[aria-pressed="true"] {
+  border-color: var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  background: var(--ncl-accent-soft, var(--background-modifier-hover, rgba(127, 127, 127, 0.12)));
+  color: var(--ncl-accent-text, var(--text-accent, var(--interactive-accent, #4c3fae)));
+  font-weight: 600;
+}
+
+/* Badges ------------------------------------------------------------------- */
+
+.ncl-settings .ncl-settings-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 2px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--ncl-radius-pill, 999px);
+  font-size: var(--font-ui-smaller, 12px);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ncl-settings .ncl-settings-badge::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.85;
+}
+
+.ncl-settings .ncl-settings-badge.is-neutral {
+  border-color: var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  background: var(--ncl-surface-inset, var(--background-secondary, #f6f8fa));
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+}
+
+.ncl-settings .ncl-settings-badge.is-info {
+  background: var(--ncl-accent-bg, var(--background-secondary, #eef2ff));
+  color: var(--ncl-accent-text, var(--text-accent, var(--interactive-accent, #4c3fae)));
+}
+
+.ncl-settings .ncl-settings-badge.is-success {
+  background: var(--ncl-success-bg, rgba(26, 127, 55, 0.12));
+  color: var(--ncl-success, var(--text-success, #1a7f37));
+}
+
+.ncl-settings .ncl-settings-badge.is-warning {
+  background: var(--ncl-warning-bg, rgba(154, 103, 0, 0.12));
+  color: var(--ncl-warning, var(--text-warning, #9a6700));
+}
+
+.ncl-settings .ncl-settings-badge.is-danger {
+  background: var(--ncl-danger-bg, rgba(209, 36, 47, 0.12));
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+}
+
+/* Onboarding card ---------------------------------------------------------- */
+
+.ncl-settings .ncl-settings-onboarding-host:empty {
+  display: none;
+}
+
+.ncl-settings .ncl-onboarding {
+  position: relative;
+  margin: 16px 0 18px;
+  padding: 18px 20px 16px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  border-left: 4px solid var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  border-radius: var(--ncl-radius-lg, 12px);
+  background: var(--ncl-surface-raised, var(--background-secondary, #f6f8fa));
+  box-shadow: var(--ncl-shadow-card, none);
+}
+
+.ncl-settings .ncl-onboarding-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ncl-settings .ncl-onboarding-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ncl-settings .ncl-onboarding-title-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+}
+
+.ncl-settings .ncl-onboarding-title-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ncl-settings .ncl-onboarding-title {
+  margin: 0;
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.ncl-settings .ncl-onboarding .ncl-onboarding-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ncl-radius-md, 8px);
+  background: transparent;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.ncl-settings .ncl-onboarding .ncl-onboarding-close:hover:not(:disabled) {
+  background: var(--ncl-accent-soft, var(--background-modifier-hover, rgba(127, 127, 127, 0.12)));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+}
+
+.ncl-settings .ncl-onboarding .ncl-onboarding-close:focus-visible {
+  outline: 2px solid var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  outline-offset: 2px;
+}
+
+.ncl-settings .ncl-onboarding .ncl-onboarding-close:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ncl-settings .ncl-onboarding-lead {
+  margin: 8px 0 12px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.7;
+}
+
+.ncl-settings .ncl-onboarding-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ncl-settings .ncl-onboarding-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ncl-settings .ncl-onboarding-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--ncl-accent-bg, var(--background-secondary, #eef2ff));
+  color: var(--ncl-accent-text, var(--text-accent, var(--interactive-accent, #4c3fae)));
+  font-size: var(--font-ui-smaller, 12px);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ncl-settings .ncl-onboarding-step-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ncl-settings .ncl-onboarding-step-title {
+  display: block;
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ncl-settings .ncl-onboarding-step-desc {
+  margin: 2px 0 0;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-onboarding-path {
+  padding: 1px 5px;
+  border-radius: var(--ncl-radius-sm, 5px);
+  background: var(--ncl-surface-inset, var(--background-primary-alt, rgba(127, 127, 127, 0.08)));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-family: var(--ncl-font-mono, var(--font-monospace, ui-monospace, monospace));
+  font-size: 0.95em;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-onboarding-error {
+  margin: 10px 0 0;
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.65;
+}
+
+.ncl-settings .ncl-onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* Status overview card ----------------------------------------------------- */
+
+.ncl-settings .ncl-settings-overview-host:empty {
+  display: none;
+}
+
+.ncl-settings .ncl-status-card {
+  margin: 14px 0 6px;
+  padding: 16px 18px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  border-radius: var(--ncl-radius-lg, 12px);
+  background: var(--ncl-surface-raised, var(--background-secondary, #f6f8fa));
+  box-shadow: var(--ncl-shadow-card, none);
+}
+
+.ncl-settings .ncl-status-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.ncl-settings .ncl-status-card-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ncl-settings .ncl-status-card-title-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+}
+
+.ncl-settings .ncl-status-card-title-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ncl-settings .ncl-status-card-title {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: var(--font-ui-medium, 14px);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.ncl-settings .ncl-status-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 14px 18px;
+}
+
+.ncl-settings .ncl-status-card-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ncl-settings .ncl-status-card-metric-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.5;
+}
+
+.ncl-settings .ncl-status-card-metric-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  opacity: 0.85;
+}
+
+.ncl-settings .ncl-status-card-metric-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.ncl-settings .ncl-status-card-metric-value {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-status-card-metric-strong {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ncl-settings .ncl-status-card-metric-sep {
+  color: var(--ncl-text-faint, var(--text-faint, #6e7781));
+  font-weight: 400;
+}
+
+.ncl-settings .ncl-status-card-metric-value.is-error {
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+}
+
+.ncl-settings .ncl-status-card-metric-hint {
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-status-card-metric-next {
+  display: block;
+}
+
+.ncl-settings .ncl-status-card-path {
+  display: block;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: var(--ncl-radius-sm, 5px);
+  background: var(--ncl-surface-inset, var(--background-primary-alt, rgba(127, 127, 127, 0.08)));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-family: var(--ncl-font-mono, var(--font-monospace, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace));
+  font-size: var(--font-smaller, 12px);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.ncl-settings .ncl-status-card-alert {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--ncl-danger, var(--text-error, #d1242f));
+  border-radius: var(--ncl-radius-md, 8px);
+  background: var(--ncl-danger-bg, rgba(209, 36, 47, 0.08));
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.65;
+}
+
+.ncl-settings .ncl-status-card-alert-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.ncl-settings .ncl-status-card-alert-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ncl-settings .ncl-status-card-alert-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-status-card-alert .ncl-settings-btn {
+  margin-left: auto;
+}
+
+.ncl-settings .ncl-status-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* Section leads, fields, help ---------------------------------------------- */
+
+.ncl-settings .ncl-settings-section-lead {
+  margin: 8px 0 10px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.75;
+}
+
+.ncl-settings .ncl-settings-field-error {
+  display: none;
+  margin: -4px 0 10px;
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.65;
+}
+
+.ncl-settings .ncl-settings-field-error.is-visible {
+  display: block;
+}
+
+.ncl-settings .ncl-settings-field-status {
+  display: block;
+  margin: -4px 0 12px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-settings-field-status.is-saving,
+.ncl-settings .ncl-settings-field-status.is-loading {
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+}
+
+.ncl-settings .ncl-settings-field-status.is-ok {
+  color: var(--ncl-success, var(--text-success, #1a7f37));
+}
+
+.ncl-settings .ncl-settings-field-status.is-error {
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+}
+
+.ncl-settings .ncl-settings-help {
+  margin: 2px 0 6px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+/* Path preview ------------------------------------------------------------- */
+
+.ncl-settings .ncl-settings-path-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  border-radius: var(--ncl-radius-md, 10px);
+  background: var(--ncl-surface-raised, var(--background-secondary, #f6f8fa));
+  font-size: var(--font-ui-small, 13px);
+}
+
+.ncl-settings .ncl-settings-path-preview.is-error {
+  border-color: var(--ncl-danger, var(--text-error, #d1242f));
+}
+
+.ncl-settings .ncl-settings-path-preview-title {
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+
+.ncl-settings .ncl-settings-path-preview.is-error .ncl-settings-path-preview-title {
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+}
+
+.ncl-settings .ncl-settings-path-preview-empty,
+.ncl-settings .ncl-settings-path-note {
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.65;
+}
+
+.ncl-settings .ncl-settings-path-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.ncl-settings .ncl-settings-path-label {
+  flex: 0 0 58px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+}
+
+.ncl-settings .ncl-settings-path-code {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 2px 7px;
+  border-radius: var(--ncl-radius-sm, 5px);
+  background: var(--ncl-surface-inset, var(--background-primary-alt, rgba(127, 127, 127, 0.08)));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-family: var(--ncl-font-mono, var(--font-monospace, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace));
+  font-size: var(--font-smaller, 12px);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Collapsible advanced details --------------------------------------------- */
+
+.ncl-settings .ncl-settings-advanced {
+  margin: 10px 0 4px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  border-radius: var(--ncl-radius-md, 8px);
+  background: transparent;
+}
+
+.ncl-settings .ncl-settings-advanced-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--ncl-radius-md, 8px);
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 500;
+  line-height: 1.5;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--ncl-transition, 150ms ease),
+    color var(--ncl-transition, 150ms ease);
+}
+
+.ncl-settings .ncl-settings-advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ncl-settings .ncl-settings-advanced-summary:hover {
+  background: var(--ncl-accent-soft, var(--background-modifier-hover, rgba(127, 127, 127, 0.08)));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+}
+
+.ncl-settings .ncl-settings-advanced-summary:focus-visible {
+  outline: 2px solid var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  outline-offset: 2px;
+}
+
+.ncl-settings .ncl-settings-chevron {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.ncl-settings .ncl-settings-chevron svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--ncl-transition, 150ms ease);
+}
+
+.ncl-settings .ncl-settings-advanced[open] > .ncl-settings-advanced-summary .ncl-settings-chevron svg {
+  transform: rotate(90deg);
+}
+
+.ncl-settings .ncl-settings-advanced-body {
+  padding: 2px 12px 10px;
+  border-top: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+}
+
+.ncl-settings .ncl-settings-advanced-body .setting-item {
+  border-top: none;
+  padding: 10px 0;
+}
+
+/* Auto-record info --------------------------------------------------------- */
+
+.ncl-settings .ncl-settings-auto-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -2px 0 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  border-left: 3px solid var(--ncl-border-strong, var(--background-modifier-border-hover, #b6bdc7));
+  border-radius: var(--ncl-radius-md, 8px);
+  background: var(--ncl-surface-raised, var(--background-secondary, #f6f8fa));
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.65;
+}
+
+.ncl-settings .ncl-settings-auto-info.is-enabled {
+  border-left-color: var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+}
+
+.ncl-settings .ncl-settings-auto-info-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+}
+
+.ncl-settings .ncl-settings-auto-info-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ncl-settings .ncl-settings-auto-info.is-enabled .ncl-settings-auto-info-icon {
+  color: var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+}
+
+.ncl-settings .ncl-settings-auto-info-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ncl-settings .ncl-settings-auto-next {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-weight: 600;
+}
+
+/* Live style preview ------------------------------------------------------- */
+
+.ncl-settings .ncl-settings-style-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  border-radius: var(--ncl-radius-lg, 12px);
+  background: var(--ncl-surface-raised, var(--background-secondary, #f6f8fa));
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.65;
+}
+
+.ncl-settings .ncl-settings-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.ncl-settings .ncl-settings-preview-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ncl-settings .ncl-settings-preview-title-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+}
+
+.ncl-settings .ncl-settings-preview-title-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ncl-settings .ncl-settings-preview-title {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.ncl-settings .ncl-settings-preview-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  border-radius: var(--ncl-radius-pill, 999px);
+  background: var(--ncl-surface-inset, var(--background-secondary, #f6f8fa));
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-smallest, 11px);
+  line-height: 1.6;
+}
+
+.ncl-settings .ncl-settings-preview-line {
+  padding: 10px 12px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  border-radius: var(--ncl-radius-md, 8px);
+  background: var(--ncl-surface, var(--background-primary, #ffffff));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.95;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+.ncl-settings .ncl-settings-preview-time {
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-variant-numeric: tabular-nums;
+}
+
+.ncl-settings .ncl-settings-preview-link {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-weight: 500;
+}
+
+.ncl-settings .ncl-settings-preview-sep {
+  color: var(--ncl-text-faint, var(--text-faint, #6e7781));
+  white-space: pre;
+}
+
+.ncl-settings .ncl-settings-preview-stats,
+.ncl-settings .ncl-settings-preview-ratio-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.ncl-settings .ncl-settings-preview-ratio-text {
+  white-space: nowrap;
+}
+
+.ncl-settings .ncl-settings-preview-bar {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 2px;
+  vertical-align: middle;
+}
+
+.ncl-settings .ncl-settings-preview-summary {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+}
+
+.ncl-settings .ncl-settings-preview-summary.is-fallback {
+  color: var(--ncl-warning, var(--text-warning, #9a6700));
+}
+
+.ncl-settings .ncl-settings-preview-note-inline {
+  color: var(--ncl-text-faint, var(--text-faint, #6e7781));
+  font-size: var(--font-ui-smaller, 12px);
+}
+
+/* Scoped ratio-bar fallback so the preview stays complete even without the
+   root/reading styles. Uses shared ratio tokens with Obsidian color fallbacks. */
+.ncl-settings .ncl-ratio-bar {
+  display: inline-flex;
+  align-items: stretch;
+  width: 64px;
+  height: 7px;
+  margin: 0 0 0 6px;
+  overflow: hidden;
+  border-radius: var(--ncl-radius-pill, 999px);
+  background: var(--ncl-surface-inset, var(--background-modifier-border, #d0d7de));
+  vertical-align: middle;
+}
+
+.ncl-settings .ncl-ratio-seg {
+  display: block;
+  height: 100%;
+  min-width: 1px;
+}
+
+.ncl-settings .ncl-ratio-modified {
+  background-color: var(--ncl-ratio-modified, var(--color-yellow, #eab308));
+}
+
+.ncl-settings .ncl-ratio-added {
+  background-color: var(--ncl-ratio-added, var(--color-green, #22c55e));
+}
+
+.ncl-settings .ncl-ratio-removed {
+  background-color: var(--ncl-ratio-removed, var(--color-red, #ef4444));
+}
+
+.ncl-settings .ncl-settings-preview-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.7;
+}
+
+.ncl-settings .ncl-settings-preview-state-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ncl-settings .ncl-settings-preview-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--ncl-text-faint, var(--text-faint, #6e7781));
+}
+
+.ncl-settings .ncl-settings-preview-dot.is-info {
+  background: var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+}
+
+.ncl-settings .ncl-settings-preview-dot.is-success {
+  background: var(--ncl-success, var(--text-success, #1a7f37));
+}
+
+.ncl-settings .ncl-settings-preview-dot.is-warning {
+  background: var(--ncl-warning, var(--text-warning, #9a6700));
+}
+
+.ncl-settings .ncl-settings-preview-dot.is-neutral {
+  background: var(--ncl-text-faint, var(--text-faint, #6e7781));
+}
+
+.ncl-settings .ncl-settings-preview-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--ncl-border, var(--background-modifier-border, #d0d7de));
+}
+
+.ncl-settings .ncl-settings-preview-compare-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 8px;
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.7;
+}
+
+.ncl-settings .ncl-settings-preview-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: var(--ncl-radius-sm, 5px);
+  font-size: var(--font-smallest, 11px);
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.ncl-settings .ncl-settings-preview-tag.is-success {
+  background: var(--ncl-success-bg, rgba(26, 127, 55, 0.12));
+  color: var(--ncl-success, var(--text-success, #1a7f37));
+}
+
+.ncl-settings .ncl-settings-preview-tag.is-warning {
+  background: var(--ncl-warning-bg, rgba(154, 103, 0, 0.12));
+  color: var(--ncl-warning, var(--text-warning, #9a6700));
+}
+
+.ncl-settings .ncl-settings-preview-compare-text {
+  flex: 1 1 240px;
+  min-width: 0;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-settings-preview-compare-text .ncl-settings-preview-summary {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+}
+
+.ncl-settings .ncl-settings-preview-compare-text .ncl-settings-preview-summary.is-fallback {
+  color: var(--ncl-warning, var(--text-warning, #9a6700));
+}
+
+.ncl-settings .ncl-settings-preview-compare-note {
+  padding-top: 8px;
+  border-top: 1px dashed var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.7;
+}
+
+.ncl-settings .ncl-settings-preview-foot {
+  padding-top: 8px;
+  border-top: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.7;
+}
+
+/* AI section --------------------------------------------------------------- */
+
+.ncl-settings .ncl-settings-ai-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 10px;
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  border-radius: var(--ncl-radius-md, 8px);
+  background: var(--ncl-surface-raised, var(--background-secondary, #f6f8fa));
+}
+
+.ncl-settings .ncl-settings-ai-status .ncl-settings-badge {
+  margin-top: 1px;
+}
+
+.ncl-settings .ncl-settings-ai-status-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-settings-ai-status-text.is-emphasis {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-weight: 500;
+}
+
+.ncl-settings .ncl-settings-test-status {
+  display: none;
+  margin: -4px 0 12px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-settings-test-status.is-visible {
+  display: block;
+}
+
+.ncl-settings .ncl-settings-test-status.is-testing {
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+}
+
+.ncl-settings .ncl-settings-test-status.is-ok {
+  color: var(--ncl-success, var(--text-success, #1a7f37));
+}
+
+.ncl-settings .ncl-settings-test-status.is-error {
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+}
+
+.ncl-settings .ncl-settings-ai-note {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--ncl-border-strong, var(--background-modifier-border-hover, #b6bdc7));
+  border-radius: 0 var(--ncl-radius-sm, 6px) var(--ncl-radius-sm, 6px) 0;
+  background: var(--ncl-surface-inset, var(--background-secondary, #f6f8fa));
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.7;
+}
+
+.ncl-settings .ncl-settings-ai-note strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: var(--font-ui-smaller, 12px);
+  font-weight: 700;
+}
+
+.ncl-settings .ncl-settings-ai-note-text {
+  margin: 0;
+}
+
+/* Data & sync section ------------------------------------------------------ */
+
+.ncl-settings .ncl-settings-data-card {
+  margin: 8px 0 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  border-radius: var(--ncl-radius-lg, 12px);
+  background: var(--ncl-surface-raised, var(--background-secondary, #f6f8fa));
+}
+
+.ncl-settings .ncl-settings-data-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.ncl-settings .ncl-settings-data-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ncl-settings .ncl-settings-data-title-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+}
+
+.ncl-settings .ncl-settings-data-title-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ncl-settings .ncl-settings-data-title {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.ncl-settings .ncl-settings-data-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ncl-settings .ncl-settings-data-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.65;
+}
+
+.ncl-settings .ncl-settings-data-label {
+  flex: 0 0 auto;
+  min-width: 116px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+}
+
+.ncl-settings .ncl-settings-data-value {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-settings-data-value.is-error {
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+  font-weight: 600;
+}
+
+.ncl-settings .ncl-settings-data-code {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 2px 7px;
+  border-radius: var(--ncl-radius-sm, 5px);
+  background: var(--ncl-surface-inset, var(--background-primary-alt, rgba(127, 127, 127, 0.08)));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-family: var(--ncl-font-mono, var(--font-monospace, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace));
+  font-size: var(--font-smaller, 12px);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.ncl-settings .ncl-settings-data-pending {
+  margin: 8px 0 2px;
+}
+
+.ncl-settings .ncl-settings-data-pending-summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.ncl-settings .ncl-settings-data-pending-summary:hover {
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+}
+
+.ncl-settings .ncl-settings-data-pending-summary:focus-visible {
+  outline: 2px solid var(--ncl-accent, var(--interactive-accent, #6f5bd3));
+  outline-offset: 2px;
+  border-radius: var(--ncl-radius-sm, 5px);
+}
+
+.ncl-settings .ncl-settings-data-pending-list {
+  margin: 4px 0 2px;
+  padding-left: 20px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-settings-data-pending-list li {
+  margin-bottom: 2px;
+}
+
+.ncl-settings .ncl-settings-data-pending-list li.is-more {
+  margin-left: -16px;
+  list-style: none;
+  color: var(--ncl-text-faint, var(--text-faint, #6e7781));
+}
+
+.ncl-settings .ncl-settings-data-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--ncl-danger, var(--text-error, #d1242f));
+  border-radius: var(--ncl-radius-md, 8px);
+  background: var(--ncl-danger-bg, rgba(209, 36, 47, 0.08));
+  color: var(--ncl-danger, var(--text-error, #d1242f));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.65;
+}
+
+.ncl-settings .ncl-settings-data-conflict-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.ncl-settings .ncl-settings-data-conflict-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ncl-settings .ncl-settings-data-conflict-body {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.ncl-settings .ncl-settings-data-conflict-title {
+  font-weight: 700;
+}
+
+.ncl-settings .ncl-settings-data-conflict-text {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-settings-data-conflict .ncl-settings-btn {
+  margin-left: auto;
+  align-self: center;
+}
+
+.ncl-settings .ncl-settings-data-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+}
+
+.ncl-settings .ncl-settings-sync {
+  margin: 10px 0 6px;
+}
+
+.ncl-settings .ncl-settings-sync-lead {
+  margin: 0 0 8px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.75;
+}
+
+.ncl-settings .ncl-settings-sync-details {
+  margin-top: 0;
+}
+
+.ncl-settings .ncl-settings-sync-list {
+  margin: 6px 0 8px;
+  padding-left: 20px;
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.75;
+}
+
+.ncl-settings .ncl-settings-sync-list li {
+  margin-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+
+.ncl-settings .ncl-settings-sync-source {
+  margin: 4px 0 0;
+  color: var(--ncl-text-faint, var(--text-faint, #6e7781));
+  font-size: var(--font-smallest, 11px);
+  line-height: 1.7;
+}
+
+.ncl-settings .ncl-settings-render-diagnostics {
+  margin: 18px 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--ncl-warning-border, var(--background-modifier-border, #d0d7de));
+  border-left: 3px solid var(--ncl-warning, var(--text-warning, #9a6700));
+  border-radius: var(--ncl-radius-md, 8px);
+  background: var(--ncl-warning-soft, var(--background-secondary, #f6f8fa));
+  color: var(--ncl-text, var(--text-normal, #1f2328));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.7;
+}
+
+.ncl-settings .ncl-settings-render-diagnostics strong {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.ncl-settings .ncl-settings-render-diagnostics p {
+  margin: 0 0 6px;
+}
+
+.ncl-settings .ncl-settings-render-diagnostics code {
+  display: block;
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--font-ui-smaller, 12px);
+}
+
+/* Footer ------------------------------------------------------------------- */
+
+.ncl-settings .ncl-settings-footer {
+  margin-top: 26px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
+  color: var(--ncl-text-muted, var(--text-muted, #57606a));
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.75;
+}
+
+/* Responsive --------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .ncl-settings .setting-item {
+    gap: 6px 10px;
+  }
+
+  .ncl-settings .setting-item-info {
+    flex: 1 1 100%;
+  }
+
+  .ncl-settings .setting-item.ncl-settings-row--wide .setting-item-control {
+    flex: 1 1 100%;
+    max-width: none;
+    justify-content: flex-start;
+  }
+
+  .ncl-settings .setting-item.ncl-settings-row--wide .setting-item-control .ncl-settings-input {
+    flex: 1 1 200px;
+    width: auto;
+  }
+
+  .ncl-settings .setting-item.ncl-settings-row--narrow .setting-item-control {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  .ncl-settings .setting-item.ncl-settings-row--narrow .setting-item-control .ncl-settings-input {
+    flex: 0 1 170px;
+    width: 170px;
+  }
+
+  .ncl-settings .setting-item:is(.set-heading, .setting-item-heading) {
+    margin-top: 22px;
+  }
+
+  .ncl-settings .ncl-onboarding {
+    padding: 14px 14px 12px;
+  }
+
+  .ncl-settings .ncl-status-card {
+    padding: 14px 14px;
+  }
+
+  .ncl-settings .ncl-settings-style-preview {
+    padding: 12px 12px;
+  }
+
+  .ncl-settings .ncl-settings-data-card {
+    padding: 12px 12px;
+  }
+
+  .ncl-settings .ncl-status-card-actions .ncl-settings-btn,
+  .ncl-settings .ncl-settings-data-actions .ncl-settings-btn {
+    flex: 1 1 auto;
+  }
+
+  .ncl-settings .ncl-settings-path-label {
+    flex-basis: 100%;
+  }
+
+  .ncl-settings .ncl-settings-data-label {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .ncl-settings .ncl-status-card-alert .ncl-settings-btn,
+  .ncl-settings .ncl-settings-data-conflict .ncl-settings-btn {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ncl-settings .ncl-settings-chip,
+  .ncl-settings .ncl-settings-btn,
+  .ncl-settings .ncl-settings-input,
+  .ncl-settings .ncl-settings-advanced-summary,
+  .ncl-settings .ncl-settings-chevron svg,
+  .ncl-settings .ncl-onboarding .ncl-onboarding-close {
+    transition: none;
+    animation: none;
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "tool": "workspace-init",
+  "version": "1.0.0",
+  "managed": {
+    "agents_block": "AGENTS.md 内 workspace-init:begin/end 之间",
+    "scripts": [
+      ".agents/scripts/init_workspace.py",
+      ".agents/scripts/memory.py",
+      ".agents/scripts/check_workspace.py"
+    ],
+    "templates": [
+      ".agents/templates/agents-block.md",
+      ".agents/templates/project-rules.md"
+    ]
+  },
+  "protected": [
+    "AGENTS.md 受管区块之外的内容",
+    "memory/*.md 记忆条目"
+  ]
+}

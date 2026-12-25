@@ -1,0 +1,1248 @@
+import {
+  MarkdownView,
+  Notice,
+  Plugin,
+  TFile,
+  TFolder,
+  normalizePath,
+  setIcon,
+  type MarkdownFileInfo,
+  type TAbstractFile
+} from "obsidian";
+import { AutoCommitScheduler } from "./auto-scheduler";
+import { OpenAiCompatibleSummarizer } from "./core/ai";
+import { LedgerService, type StatusSnapshot } from "./core/ledger";
+import { LocalStore } from "./core/local-store";
+import { pendingNoteStats } from "./core/pending";
+import {
+  formatAutoSchedule,
+  formatDateTime,
+  resolvePeriodicPath
+} from "./core/paths";
+import type { CommitOptions, CommitResult } from "./core/types";
+import {
+  ConfirmModal,
+  ConflictModal,
+  type ConflictModalHost,
+  type ConflictModalInfo
+} from "./modals";
+import { createObsidianVaultIO, obsidianHttpRequester } from "./obsidian-io";
+import { ApiKeyStore } from "./secrets";
+import { NoteChangeLedgerSettingTab } from "./settings-tab";
+import {
+  applySettingsInPlace,
+  cloneSettings,
+  mergeExternalSettings,
+  settingsEqual
+} from "./settings-merge";
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  type LedgerSettings
+} from "./settings-model";
+import { resultFromCommit, type RecordPanelOperationResult } from "./ui/panel-model";
+import { registerReadingEnhancer } from "./ui/reading-view";
+import {
+  RECORD_PANEL_VIEW_TYPE,
+  RecordPanelView,
+  type RecordPanelConflictInfo,
+  type RecordPanelHost
+} from "./ui/record-panel-view";
+import { REVIEW_VIEW_TYPE, ReviewView, type ReviewViewHost } from "./ui/review-view";
+
+const CAPTURE_DEBOUNCE_MS = 1200;
+
+export default class NoteChangeLedgerPlugin extends Plugin implements ConflictModalHost {
+  settings: LedgerSettings = { ...DEFAULT_SETTINGS };
+  service!: LedgerService;
+  scheduler!: AutoCommitScheduler;
+
+  private store!: LocalStore;
+  private keyStore!: ApiKeyStore;
+  private summarizer!: OpenAiCompatibleSummarizer;
+  private statusBarEl: HTMLElement | null = null;
+  private ribbonEl: HTMLElement | null = null;
+  private settingsTab: NoteChangeLedgerSettingTab | null = null;
+  private readonly captureTimers = new Map<string, number>();
+  private readonly captureHints = new Map<string, boolean>();
+  private readonly viewActions = new WeakSet<MarkdownView>();
+  private manualCommitInFlight = false;
+  private recordMergeInFlight = false;
+  private layoutReadyHandled = false;
+  private persistedTargetConfig: { root: string; template: string } | null = null;
+  private persistedSettings: LedgerSettings | null = null;
+  private lastOperationResult: RecordPanelOperationResult | null = null;
+
+  async onload(): Promise<void> {
+    await this.loadSettings();
+    this.persistedSettings = cloneSettings(this.settings);
+    const pluginDir = `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+    this.store = new LocalStore(this.app.vault.adapter, `${pluginDir}/local`);
+    this.keyStore = new ApiKeyStore(this.app, this.store);
+    this.summarizer = new OpenAiCompatibleSummarizer(
+      () => this.keyStore.get(),
+      obsidianHttpRequester
+    );
+    this.service = new LedgerService({
+      store: this.store,
+      vault: createObsidianVaultIO(this.app),
+      getSettings: () => this.settings,
+      summarizer: this.summarizer,
+      onChange: () => this.onLedgerChanged(),
+      onWarning: (message) => console.warn(`[record-my-learning] ${message}`)
+    });
+    await this.service.init();
+    for (const warning of this.service.getWarnings()) {
+      console.warn(`[record-my-learning] ${warning}`);
+    }
+    this.persistedTargetConfig = {
+      root: this.settings.destinationRoot,
+      template: this.settings.pathTemplate
+    };
+
+    // Both custom views depend on ready ledger/settings hosts. Views are
+    // registered once; Obsidian owns their lifecycle and restores/moves leaves.
+    const panelHost = this.createPanelHost();
+    const reviewHost = this.createReviewHost();
+    this.registerView(RECORD_PANEL_VIEW_TYPE, (leaf) => new RecordPanelView(leaf, panelHost));
+    this.registerView(REVIEW_VIEW_TYPE, (leaf) => new ReviewView(leaf, reviewHost));
+    registerReadingEnhancer(this);
+
+    this.statusBarEl = this.addStatusBarItem();
+    this.statusBarEl.addClass("ncl-status");
+    // The status bar item is a role=button widget. Native <button> semantics
+    // do not apply to Obsidian's status bar element, so make it focusable and
+    // give Enter/Space the same action as a mouse click (open the panel).
+    this.statusBarEl.setAttribute("role", "button");
+    this.statusBarEl.setAttribute("tabindex", "0");
+    this.registerDomEvent(this.statusBarEl, "click", () => {
+      void this.openRecordPanel();
+    });
+    this.registerDomEvent(this.statusBarEl, "keydown", (event: KeyboardEvent) => {
+      if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
+      if (event.repeat || event.isComposing) return;
+      // Space would scroll the workspace by default; activate on keydown.
+      event.preventDefault();
+      void this.openRecordPanel();
+    });
+    this.ribbonEl = this.addRibbonIcon("history", "打开记录面板", () => {
+      void this.openRecordPanel();
+    });
+    this.ribbonEl.addClass("ncl-ribbon");
+
+    this.settingsTab = new NoteChangeLedgerSettingTab(this.app, this);
+    this.addSettingTab(this.settingsTab);
+
+    this.scheduler = new AutoCommitScheduler({
+      getIntervalHours: () => this.settings.autoCommitHours,
+      getLastRunAt: () => this.service.getRuntime().lastAutoCommitAt,
+      run: () => this.runAutoCommit(),
+      markRun: (at) => this.service.markAutoRun(at),
+      onChange: () => this.refreshStatus(),
+      onError: (error) => {
+        console.error("[record-my-learning] 自动记录调度出错", error);
+      }
+    });
+
+    this.registerCommands();
+    this.registerEvents();
+    this.refreshStatus();
+    this.app.workspace.onLayoutReady(() => {
+      void this.handleLayoutReady();
+    });
+  }
+
+  onunload(): void {
+    this.scheduler?.stop();
+    for (const timer of this.captureTimers.values()) window.clearTimeout(timer);
+    this.captureTimers.clear();
+    this.captureHints.clear();
+  }
+
+  private async loadSettings(): Promise<void> {
+    this.settings = normalizeSettings(await this.loadData());
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+    this.persistedSettings = cloneSettings(this.settings);
+    const nextConfig = {
+      root: this.settings.destinationRoot,
+      template: this.settings.pathTemplate
+    };
+    let targetChanged = false;
+    if (
+      this.persistedTargetConfig &&
+      (this.persistedTargetConfig.root !== nextConfig.root ||
+        this.persistedTargetConfig.template !== nextConfig.template)
+    ) {
+      // A destination change makes a conflict against the old target obsolete.
+      this.service.clearConflict();
+      targetChanged = true;
+    }
+    this.persistedTargetConfig = nextConfig;
+    this.refreshStatus();
+    if (targetChanged) this.refreshReviewViews();
+  }
+
+  /**
+   * D5: Obsidian calls this when data.json changed on disk (e.g. Obsidian Sync).
+   * Reload and normalize without writing anything back. Keys the user is
+   * currently editing in the settings tab are preserved (three-way merge
+   * against the last persisted snapshot), and the tab is only re-rendered
+   * when it has no pending local input.
+   */
+  async onExternalSettingsChange(): Promise<void> {
+    if (!this.service) return;
+    let remote: LedgerSettings;
+    try {
+      remote = normalizeSettings(await this.loadData());
+    } catch (error) {
+      console.warn("[record-my-learning] 读取外部设置变更失败", error);
+      return;
+    }
+    const baseline = this.persistedSettings ?? cloneSettings(this.settings);
+    const merged = mergeExternalSettings(baseline, this.settings, remote);
+    // Mutate in place so settings-tab closures keep pointing at the live object.
+    applySettingsInPlace(this.settings, merged);
+    this.persistedSettings = cloneSettings(remote);
+    const localKeysPreserved = !settingsEqual(merged, remote);
+    const nextConfig = {
+      root: this.settings.destinationRoot,
+      template: this.settings.pathTemplate
+    };
+    if (
+      this.persistedTargetConfig &&
+      (this.persistedTargetConfig.root !== nextConfig.root ||
+        this.persistedTargetConfig.template !== nextConfig.template)
+    ) {
+      this.service.clearConflict();
+    }
+    this.persistedTargetConfig = nextConfig;
+    this.scheduler?.reschedule();
+    this.refreshStatus();
+    this.refreshReviewViews();
+
+    const tab = this.settingsTab;
+    const tabOpen = Boolean(tab && tab.containerEl.isConnected);
+    if (tabOpen && tab) {
+      const preserveLocalInput = tab.hasPendingLocalEdits() || localKeysPreserved;
+      try {
+        tab.refreshAfterExternalSettingsChange({ preserveLocalInput });
+      } catch (error) {
+        console.warn("[record-my-learning] 刷新设置页失败", error);
+      }
+      if (preserveLocalInput) {
+        new Notice(
+          "检测到其他设备更新了设置；已保留你正在编辑的输入并载入其余更新。部分选项的显示会在重新打开设置后刷新，保存后会一并写入。",
+          6500
+        );
+      } else {
+        new Notice("已载入其他设备更新的设置。", 3500);
+      }
+    }
+  }
+
+  private createPanelHost(): RecordPanelHost {
+    return {
+      getSettings: () => this.settings,
+      getPendingSnapshot: () => this.service.getPendingSnapshot(),
+      getAutoScheduleInfo: () => this.getAutoScheduleInfo(),
+      getConflictInfo: () => this.getPanelConflictInfo(),
+      getLastOperationResult: () => this.lastOperationResult,
+      getTargetInfo: () => resolvePeriodicPath(this.settings, Date.now()),
+      getActiveEditorOverride: (path) => this.getActiveEditorOverride(path),
+      commitAll: (options) => this.commitFromPanel(options),
+      requestDiscard: (paths) => this.requestDiscard(paths),
+      openConflictModal: () => this.openConflictModal(),
+      openSettings: () => this.openSettings(),
+      openReview: () => this.openReviewView(),
+      openTodayRecord: () => this.openCurrentTargetNote(),
+      openSourceNote: (path) => this.openSourceNote(path),
+      openRecordNote: (path, line) => this.openRecordNote(path, line)
+    };
+  }
+
+  private createReviewHost(): ReviewViewHost {
+    return {
+      getSettings: () => this.settings,
+      openRecordNote: (path, line, newTab) => this.openRecordNote(path, line, newTab),
+      openSourceNote: (path) => this.openSourceNote(path),
+      openRecordPanel: () => this.openRecordPanel(),
+      openTodayRecord: () => this.openCurrentTargetNote(),
+      openSettings: () => this.openSettings()
+    };
+  }
+
+  async updateAutoCommitHours(value: number | null): Promise<void> {
+    const changed = this.settings.autoCommitHours !== value;
+    this.settings.autoCommitHours = value;
+    await this.saveSettings();
+    if (changed) {
+      // Start the new interval from now. This also anchors a freshly enabled
+      // schedule when no earlier run was stored.
+      await this.service.markAutoRun(Date.now());
+    }
+    this.scheduler?.reschedule();
+    this.refreshStatus();
+  }
+
+  async getApiKey(): Promise<string> {
+    return this.keyStore.get();
+  }
+
+  async setApiKey(value: string): Promise<void> {
+    await this.keyStore.set(value);
+  }
+
+  getSecretStorageDescription(): string {
+    return this.keyStore.describeStorage();
+  }
+
+  async testAiConnection(): Promise<{ ok: boolean; message: string }> {
+    await this.saveSettings();
+    const apiKey = await this.getApiKey();
+    return this.summarizer.testConnection(
+      {
+        aiBaseUrl: this.settings.aiBaseUrl,
+        aiModel: this.settings.aiModel,
+        aiTimeoutSec: this.settings.aiTimeoutSec
+      },
+      apiKey
+    );
+  }
+
+  getLocalDirectory(): string {
+    return this.store.baseDir;
+  }
+
+  getPendingStatus(): StatusSnapshot {
+    return this.service.getStatusSnapshot();
+  }
+
+  getAutoScheduleInfo(): {
+    enabled: boolean;
+    hours: number | null;
+    nextDue: number | null;
+    text: string;
+  } {
+    const hours = this.settings.autoCommitHours;
+    if (hours === null) {
+      return {
+        enabled: false,
+        hours: null,
+        nextDue: null,
+        text: "自动记录已关闭（默认）。编辑时只会生成本地隐藏的待记录 diff；点击「记录」按钮或运行命令才会写入周期笔记并清空 diff。"
+      };
+    }
+    const nextDue = this.scheduler?.getNextDue() ?? null;
+    const prettyHours = Number.isInteger(hours) ? String(hours) : String(Number(hours.toFixed(3)));
+    if (nextDue === null) {
+      return {
+        enabled: true,
+        hours,
+        nextDue: null,
+        text: `每 ${prettyHours} 小时自动记录一次；正在等待排程。`
+      };
+    }
+    const now = Date.now();
+    return {
+      enabled: true,
+      hours,
+      nextDue,
+      text: `每 ${prettyHours} 小时自动记录一次；下次约 ${formatDateTime(nextDue)}（${formatAutoSchedule(nextDue, now)}）。到点后直接把全部待记录 diff 写入当时的周期笔记并清空已提交 diff。`
+    };
+  }
+
+  getConflictInfo(): ConflictModalInfo | null {
+    const conflict = this.service.getConflict();
+    if (!conflict) return null;
+    const snapshot = this.service.getStatusSnapshot();
+    const pendingPaths = this.service
+      .getPendingSnapshot()
+      .filter((note) => note.segments.some((segment) => segment.steps.length > 0))
+      .map((note) => note.sourcePath)
+      .sort((a, b) => a.localeCompare(b));
+    if (pendingPaths.length === 0) return null;
+    return {
+      conflict: { ...conflict },
+      pendingCount: snapshot.pendingNotes,
+      pendingCharacters: snapshot.pendingCharacters,
+      pendingPaths
+    };
+  }
+
+  private getPanelConflictInfo(): RecordPanelConflictInfo | null {
+    const info = this.getConflictInfo();
+    if (!info) return null;
+    return {
+      targetPath: info.conflict.targetPath,
+      message: info.conflict.message,
+      pendingPaths: [...info.pendingPaths],
+      pendingCount: info.pendingCount,
+      pendingCharacters: info.pendingCharacters,
+      kind: info.conflict.kind,
+      at: info.conflict.at
+    };
+  }
+
+  private getActiveEditorOverride(path: string): { path: string; content: string } | null {
+    let targetPath: string;
+    try {
+      targetPath = normalizePath(path);
+    } catch {
+      return null;
+    }
+    // Prefer the active editor; when a side view (e.g. the record panel) owns
+    // focus, fall back to an open Markdown view for the same note so unsaved
+    // keystrokes are still included in a single-note commit.
+    const candidates: MarkdownView[] = [];
+    const active = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (active) candidates.push(active);
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      const view = leaf.view;
+      if (view instanceof MarkdownView && view !== active) candidates.push(view);
+    }
+    for (const view of candidates) {
+      const file = view.file;
+      if (!file) continue;
+      try {
+        if (normalizePath(file.path) !== targetPath) continue;
+      } catch {
+        continue;
+      }
+      return { path: targetPath, content: view.getViewData() };
+    }
+    return null;
+  }
+
+  async resolveConflict(mode: "merge" | "copy"): Promise<CommitResult> {
+    try {
+      const result = await this.service.resolveConflict(mode);
+      this.lastOperationResult = resultFromCommit(result, {
+        action: "record-all",
+        at: Date.now()
+      });
+      this.refreshStatus();
+      this.refreshReviewViews();
+      this.refreshSettingsTabIfOpen();
+      return result;
+    } catch (error) {
+      this.lastOperationResult = {
+        ok: false,
+        action: "error",
+        time: Date.now(),
+        notesCommitted: 0,
+        characters: 0,
+        message: errorText(error)
+      };
+      this.refreshStatus();
+      this.refreshReviewViews();
+      this.refreshSettingsTabIfOpen();
+      throw error;
+    }
+  }
+
+  openConflictModal(): void {
+    if (!this.getConflictInfo()) {
+      new Notice("当前没有待处理的周期记录笔记冲突。", 3000);
+      return;
+    }
+    new ConflictModal(this.app, this).open();
+  }
+
+  /** ConflictModal "打开目标笔记" hook. Keeps the same path resolution as review. */
+  async openPath(path: string, newLeaf = false): Promise<void> {
+    await this.openRecordNote(path, undefined, newLeaf);
+  }
+
+  /**
+   * Opens the record panel in the right sidebar (or reveals the existing one).
+   * Called by the status bar, ribbon, commands, settings and review view.
+   */
+  async openRecordPanel(): Promise<void> {
+    try {
+      let leaf = this.app.workspace.getLeavesOfType(RECORD_PANEL_VIEW_TYPE)[0];
+      if (!leaf) {
+        leaf =
+          this.app.workspace.getRightLeaf(false) ??
+          this.app.workspace.getRightLeaf(true) ??
+          this.app.workspace.getLeaf("tab");
+      }
+      await leaf.setViewState({ type: RECORD_PANEL_VIEW_TYPE, active: true });
+      await this.app.workspace.revealLeaf(leaf);
+    } catch (error) {
+      console.warn("[record-my-learning] 打开记录面板失败", error);
+      new Notice(`无法打开记录面板：${errorText(error)}`, 4500);
+    }
+  }
+
+  /**
+   * Opens the read-only review view as a normal main-workspace tab. An existing
+   * review leaf is revealed as-is (respecting a user who dragged it elsewhere).
+   */
+  async openReviewView(): Promise<void> {
+    try {
+      let leaf = this.app.workspace.getLeavesOfType(REVIEW_VIEW_TYPE)[0];
+      if (!leaf) leaf = this.app.workspace.getLeaf("tab");
+      await leaf.setViewState({ type: REVIEW_VIEW_TYPE, active: true });
+      await this.app.workspace.revealLeaf(leaf);
+    } catch (error) {
+      console.warn("[record-my-learning] 打开回顾视图失败", error);
+      new Notice(`无法打开回顾：${errorText(error)}`, 4500);
+    }
+  }
+
+  /** Opens Obsidian's plugin settings tab. */
+  async openSettings(): Promise<void> {
+    const host = this.app as unknown as {
+      setting?: {
+        open?: () => void;
+        openTabById?: (id: string) => unknown;
+        modalEl?: HTMLElement;
+      };
+    };
+    const setting = host.setting;
+    let opened = false;
+    if (setting && typeof setting.open === "function") {
+      try {
+        setting.open();
+        opened = true;
+      } catch (error) {
+        // Modal.open() marks itself open before running onOpen(); a rendering
+        // error inside a tab must not be reported as "could not open".
+        console.warn("[record-my-learning] 打开设置窗口时出现异常", error);
+        opened = this.isSettingsModalOpen(setting);
+      }
+    }
+    if (opened && setting && typeof setting.openTabById === "function") {
+      try {
+        setting.openTabById(this.manifest.id);
+      } catch (error) {
+        // The settings window is already visible. Keep the failure in the
+        // console instead of claiming it could not be opened at all.
+        console.warn("[record-my-learning] 切换到插件设置页失败", error);
+      }
+    }
+    if (opened || this.isSettingsModalOpen(setting)) return;
+    new Notice(`无法自动打开设置页，请在 Obsidian 设置 → 第三方插件 → ${this.manifest.name} 中查看。`, 5000);
+  }
+
+  private isSettingsModalOpen(setting?: { modalEl?: HTMLElement }): boolean {
+    try {
+      if (setting?.modalEl && setting.modalEl.isConnected) return true;
+      return Boolean(document.querySelector(".modal.mod-settings"));
+    } catch {
+      return false;
+    }
+  }
+
+  /** Resolves a wikilink target or vault-relative path to an existing note file. */
+  private findSourceNoteFile(raw: string): TFile | null {
+    const withoutSubpath = raw.replace(/[#^].*$/, "").trim() || raw;
+    const linkpaths = [raw, withoutSubpath];
+    for (const linkpath of linkpaths) {
+      try {
+        const dest = this.app.metadataCache.getFirstLinkpathDest(linkpath, "");
+        if (dest instanceof TFile) return dest;
+      } catch {
+        // Fall through to direct path lookup.
+      }
+    }
+    return this.findVaultFile(withoutSubpath);
+  }
+
+  private findVaultFile(raw: string): TFile | null {
+    const text = typeof raw === "string" ? raw.trim() : "";
+    if (!text) return null;
+    let normalized: string;
+    try {
+      normalized = normalizePath(text);
+    } catch {
+      return null;
+    }
+    if (!normalized) return null;
+    const candidates = [normalized];
+    if (!normalized.toLowerCase().endsWith(".md")) candidates.push(`${normalized}.md`);
+    for (const candidate of candidates) {
+      try {
+        const abstract = this.app.vault.getAbstractFileByPath(candidate);
+        if (abstract instanceof TFile) return abstract;
+      } catch {
+        // Try the next candidate.
+      }
+    }
+    return null;
+  }
+
+  async openSourceNote(path: string): Promise<void> {
+    const raw = typeof path === "string" ? path.trim() : "";
+    if (!raw) {
+      new Notice("没有可打开的来源笔记。", 3000);
+      return;
+    }
+    let file: TFile | null = null;
+    try {
+      file = this.findSourceNoteFile(raw);
+    } catch {
+      file = null;
+    }
+    if (!file) {
+      new Notice(`找不到来源笔记：${raw}`, 4000);
+      return;
+    }
+    try {
+      await this.app.workspace.getLeaf(false).openFile(file);
+    } catch (error) {
+      new Notice(`无法打开来源笔记：${errorText(error)}`, 4000);
+    }
+  }
+
+  async openRecordNote(path: string, line?: number, newTab = false): Promise<void> {
+    const raw = typeof path === "string" ? path.trim() : "";
+    if (!raw) {
+      new Notice("没有可打开的记录笔记。", 3000);
+      return;
+    }
+    let file: TFile | null = null;
+    try {
+      file = this.findVaultFile(raw);
+    } catch {
+      file = null;
+    }
+    if (!file) {
+      new Notice(`找不到记录笔记：${raw}`, 4000);
+      return;
+    }
+    const hasLine = typeof line === "number" && Number.isFinite(line);
+    const lineIndex = hasLine ? Math.max(0, Math.floor(line)) : null;
+    try {
+      const leaf = this.app.workspace.getLeaf(newTab ? "tab" : false);
+      await leaf.openFile(
+        file,
+        lineIndex !== null ? { active: true, eState: { line: lineIndex } } : { active: true }
+      );
+      if (lineIndex === null) return;
+      try {
+        const view = leaf.view;
+        if (view instanceof MarkdownView) {
+          if (typeof view.getMode === "function" && view.getMode() === "source") {
+            const editor = view.editor;
+            const lastLine = Math.max(0, editor.lineCount() - 1);
+            const targetLine = Math.min(lineIndex, lastLine);
+            editor.setCursor({ line: targetLine, ch: 0 });
+            editor.scrollIntoView(
+              {
+                from: { line: targetLine, ch: 0 },
+                to: { line: targetLine, ch: 0 }
+              },
+              true
+            );
+          } else {
+            // Reading mode: best effort via ephemeral state; never fail the open.
+            leaf.setEphemeralState({ line: lineIndex });
+          }
+        }
+      } catch (error) {
+        console.warn("[record-my-learning] 无法定位记录行", error);
+      }
+    } catch (error) {
+      new Notice(`无法打开记录笔记：${errorText(error)}`, 4000);
+    }
+  }
+
+  /**
+   * Confirms and discards local pending diffs for specific notes only. Never
+   * touches the source note, the periodic target or conflict copies.
+   */
+  async requestDiscard(paths: string[]): Promise<void> {
+    const normalize = (raw: string): string => {
+      try {
+        return normalizePath(raw);
+      } catch {
+        return raw.trim();
+      }
+    };
+    const wanted = new Set<string>();
+    for (const raw of Array.isArray(paths) ? paths : []) {
+      if (typeof raw !== "string") continue;
+      const normalized = normalize(raw);
+      if (normalized) wanted.add(normalized);
+    }
+    const matches = this.service
+      .getPendingSnapshot()
+      .filter(
+        (note) =>
+          wanted.has(normalize(note.sourcePath)) &&
+          note.segments.some((segment) => segment.steps.length > 0)
+      );
+    if (matches.length === 0) {
+      new Notice("这些笔记当前没有本地待记录变更。", 3500);
+      this.refreshStatus();
+      return;
+    }
+    const validPaths = matches.map((note) => note.sourcePath);
+    let characters = 0;
+    for (const note of matches) characters += pendingNoteStats(note).total;
+    new ConfirmModal(this.app, {
+      title: "丢弃本地待记录变更",
+      body: `将永久删除 ${validPaths.length} 篇笔记的本地待记录 diff（净变化约 ${characters} 字）。这些内容不会写入周期笔记，操作不可恢复。只清空本机待记录，不会修改周期笔记、冲突副本或源笔记。`,
+      confirmText: "丢弃待记录",
+      warning: true,
+      onConfirm: async () => {
+        const result = await this.service.discardPending(validPaths);
+        this.refreshStatus();
+        this.refreshReviewViews();
+        this.refreshSettingsTabIfOpen();
+        if (result.removed < validPaths.length) {
+          throw new Error(
+            `已丢弃 ${result.removed} 篇，仍有 ${validPaths.length - result.removed} 篇未能移除并继续保留在本地待记录中，请稍后重试。`
+          );
+        }
+        new Notice(`已丢弃 ${result.removed} 篇笔记的本地待记录变更。`, 4000);
+      }
+    }).open();
+  }
+
+  confirmDiscardPending(): void {
+    const snapshot = this.service.getStatusSnapshot();
+    if (snapshot.pendingNotes === 0) {
+      new Notice("当前没有本地待记录变更。", 3000);
+      return;
+    }
+    new ConfirmModal(this.app, {
+      title: "清空本地待记录 diff",
+      body: `将永久删除 ${snapshot.pendingNotes} 篇笔记的本地待记录 diff（净变化约 ${snapshot.pendingCharacters} 字）。这些内容不会写入周期笔记，操作不可恢复。`,
+      confirmText: "清空待记录",
+      warning: true,
+      onConfirm: async () => {
+        const { removed } = await this.service.discardAllPending();
+        new Notice(`已清空 ${removed} 篇笔记的本地待记录变更。`, 4000);
+        this.refreshStatus();
+        this.refreshReviewViews();
+        this.refreshSettingsTabIfOpen();
+      }
+    }).open();
+  }
+
+  refreshSettingsTabIfOpen(): void {
+    if (this.settingsTab && this.settingsTab.containerEl.isConnected) {
+      if (this.settingsTab.hasPendingLocalEdits()) {
+        // Do not flush or overwrite an in-progress settings edit; refresh only
+        // the live status areas.
+        this.settingsTab.refreshAfterExternalSettingsChange({ preserveLocalInput: true });
+      } else {
+        this.settingsTab.display();
+      }
+    }
+  }
+
+  private refreshPanelViews(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(RECORD_PANEL_VIEW_TYPE)) {
+      const view = leaf.view;
+      if (!(view instanceof RecordPanelView)) continue;
+      try {
+        view.refresh();
+      } catch (error) {
+        console.error("[record-my-learning] 刷新记录面板失败", error);
+      }
+    }
+  }
+
+  private refreshReviewViews(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(REVIEW_VIEW_TYPE)) {
+      const view = leaf.view;
+      if (!(view instanceof ReviewView)) continue;
+      try {
+        view.refresh();
+      } catch (error) {
+        console.error("[record-my-learning] 刷新回顾视图失败", error);
+      }
+    }
+  }
+
+  private rememberConflictAttempt(message: string, targetPath?: string): void {
+    this.lastOperationResult = {
+      ok: false,
+      action: "conflict",
+      time: Date.now(),
+      notesCommitted: 0,
+      characters: 0,
+      message,
+      ...(targetPath ? { targetPath } : {})
+    };
+    this.refreshPanelViews();
+  }
+
+  private commitFromPanel(options: CommitOptions): Promise<CommitResult | null> {
+    const currentOnly = Boolean(options.paths && options.paths.length > 0);
+    return this.commitFromUi(options, currentOnly, false);
+  }
+
+  private async commitFromUi(
+    options: CommitOptions,
+    currentOnly = false,
+    openConflictOnFailure = true
+  ): Promise<CommitResult | null> {
+    if (this.manualCommitInFlight) {
+      new Notice("正在记录中，请稍候…", 2500);
+      return null;
+    }
+    this.manualCommitInFlight = true;
+    this.refreshStatus();
+    let succeeded = false;
+    try {
+      const result = await this.service.commitAll(options);
+      const action = currentOnly ? "record-note" : "record-all";
+      this.lastOperationResult = resultFromCommit(result, { action, at: Date.now() });
+      this.refreshPanelViews();
+      if (result.ok) {
+        succeeded = true;
+        const outcome =
+          result.resolution === "copy"
+            ? "已另存冲突副本"
+            : result.resolution === "merge"
+              ? "已合并记录"
+              : result.createdTarget
+                ? "已创建周期笔记并记录"
+                : "已记录";
+        let text = `${outcome} ${result.notesCommitted.length} 篇笔记（${result.stats.total} 字）→ ${result.writePath}`;
+        if (result.aiFallbackCount > 0) {
+          text += `；AI 总结本地回退 ${result.aiFallbackCount} 篇`;
+        }
+        new Notice(text, 6500);
+      } else if (result.reason === "conflict") {
+        new Notice(result.message, 8000);
+        if (openConflictOnFailure) this.openConflictModal();
+      } else if (result.reason === "nothing") {
+        const message =
+          currentOnly && (!result.message || result.message === "没有待记录的变更。")
+            ? "当前笔记没有待记录的变更。"
+            : result.message || "没有待记录的变更。";
+        new Notice(message, 3500);
+      } else {
+        new Notice(`记录失败：${result.message}`, 8000);
+      }
+      return result;
+    } catch (error) {
+      const message = errorText(error);
+      this.lastOperationResult = {
+        ok: false,
+        action: "error",
+        time: Date.now(),
+        notesCommitted: 0,
+        characters: 0,
+        message
+      };
+      new Notice(`记录失败：${message}`, 8000);
+      return null;
+    } finally {
+      this.manualCommitInFlight = false;
+      this.refreshStatus();
+      if (succeeded) this.refreshReviewViews();
+      this.refreshSettingsTabIfOpen();
+    }
+  }
+
+  private registerCommands(): void {
+    this.addCommand({
+      id: "record-all-changes",
+      name: "记录全部待记录变更到周期笔记",
+      callback: () => {
+        void this.handleRecordAllClick();
+      }
+    });
+    this.addCommand({
+      id: "record-current-note",
+      name: "仅记录当前笔记的变更",
+      callback: () => {
+        void this.recordCurrentNote();
+      }
+    });
+    this.addCommand({
+      id: "merge-current-record-file",
+      name: "合并当前记录文件记录",
+      callback: () => {
+        void this.mergeCurrentRecordFile();
+      }
+    });
+    this.addCommand({
+      id: "resolve-sync-conflict",
+      name: "处理周期记录笔记的同步冲突",
+      callback: () => this.openConflictModal()
+    });
+    this.addCommand({
+      id: "discard-pending-changes",
+      name: "清空本地待记录变更（不可恢复）",
+      callback: () => this.confirmDiscardPending()
+    });
+    this.addCommand({
+      id: "open-current-period-note",
+      name: "打开当前周期记录笔记",
+      callback: () => {
+        void this.openCurrentTargetNote();
+      }
+    });
+    this.addCommand({
+      id: "open-record-panel",
+      name: "打开记录面板",
+      callback: () => {
+        void this.openRecordPanel();
+      }
+    });
+    this.addCommand({
+      id: "open-review-view",
+      name: "打开回顾",
+      callback: () => {
+        void this.openReviewView();
+      }
+    });
+  }
+
+  private registerEvents(): void {
+    this.registerEvent(
+      this.app.workspace.on("editor-change", (_editor, info: MarkdownView | MarkdownFileInfo) => {
+        const file = info.file;
+        if (file && file.extension.toLowerCase() === "md") {
+          this.service.markLocalEdit(file.path);
+        }
+      })
+    );
+    this.registerEvent(
+      this.app.workspace.on("file-open", (file) => {
+        if (file && file.extension.toLowerCase() === "md") {
+          void this.trackOpenedFile(file);
+        }
+        this.attachToActiveMarkdownView();
+      })
+    );
+    this.registerEvent(
+      this.app.workspace.on("active-leaf-change", () => {
+        this.attachToActiveMarkdownView();
+      })
+    );
+    this.registerEvent(
+      this.app.vault.on("create", (file) => {
+        void this.handleFileCreated(file);
+      })
+    );
+    this.registerEvent(
+      this.app.vault.on("modify", (file) => {
+        if (file instanceof TFile && file.extension.toLowerCase() === "md") {
+          this.scheduleCapture(normalizePath(file.path));
+        }
+      })
+    );
+    this.registerEvent(
+      this.app.vault.on("delete", (file) => {
+        if (file instanceof TFile && file.extension.toLowerCase() === "md") {
+          const path = normalizePath(file.path);
+          this.cancelScheduledCapture(path);
+          void this.service.noteDeleted(path).catch((error: unknown) => {
+            console.error("[record-my-learning] 处理笔记删除失败", error);
+          });
+        }
+      })
+    );
+    this.registerEvent(
+      this.app.vault.on("rename", (file, oldPath) => {
+        void this.handleFileRenamed(file, oldPath);
+      })
+    );
+  }
+
+  private async handleLayoutReady(): Promise<void> {
+    if (this.layoutReadyHandled) return;
+    this.layoutReadyHandled = true;
+    try {
+      await this.trackOpenMarkdownViews();
+      this.attachToActiveMarkdownView();
+    } catch (error) {
+      console.error("[record-my-learning] 初始化已打开笔记失败", error);
+    }
+    this.scheduler.start();
+    this.refreshStatus();
+    const snapshot = this.service.getStatusSnapshot();
+    if (snapshot.pendingNotes > 0) {
+      new Notice(
+        `${this.manifest.name}：有 ${snapshot.pendingNotes} 篇笔记的本地待记录变更（净变化约 ${snapshot.pendingCharacters} 字）。点击左侧历史图标、状态栏或运行「打开记录面板」命令即可查看并写入周期笔记。`,
+        7000
+      );
+    }
+    const warnings = this.service.getWarnings();
+    if (warnings.length > 0) {
+      new Notice(`${this.manifest.name}：${warnings[0]}`, 8000);
+    }
+  }
+
+  private async trackOpenMarkdownViews(): Promise<void> {
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      const view = leaf.view;
+      if (view instanceof MarkdownView && view.file) {
+        this.maybeAttachViewAction(view);
+        await this.service.noteOpened(view.file.path, view.getViewData());
+      }
+    }
+  }
+
+  private attachToActiveMarkdownView(): void {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (view) this.maybeAttachViewAction(view);
+  }
+
+  private maybeAttachViewAction(view: MarkdownView): void {
+    if (this.viewActions.has(view)) return;
+    this.viewActions.add(view);
+    view.addAction("history", "记录当前笔记变更到周期笔记", () => {
+      void this.recordCurrentNote();
+    });
+  }
+
+  private async trackOpenedFile(file: TFile): Promise<void> {
+    if (file.extension.toLowerCase() !== "md") return;
+    try {
+      const content = await this.app.vault.adapter.read(normalizePath(file.path));
+      await this.service.noteOpened(file.path, content);
+      this.refreshStatus();
+    } catch (error) {
+      console.error("[record-my-learning] 读取打开的笔记失败", error);
+    }
+  }
+
+  private async handleFileCreated(file: TAbstractFile): Promise<void> {
+    if (!(file instanceof TFile) || file.extension.toLowerCase() !== "md") return;
+    try {
+      const content =
+        file.stat.size === 0
+          ? ""
+          : await this.app.vault.adapter.read(normalizePath(file.path));
+      await this.service.noteCreated(file.path, content);
+      this.refreshStatus();
+    } catch (error) {
+      console.error("[record-my-learning] 初始化新笔记基线失败", error);
+    }
+  }
+
+  private async handleFileRenamed(file: TAbstractFile, oldPath: string): Promise<void> {
+    try {
+      if (file instanceof TFile && file.extension.toLowerCase() === "md") {
+        const normalizedOld = normalizePath(oldPath);
+        this.cancelScheduledCapture(normalizedOld);
+        await this.service.noteRenamed(normalizedOld, file.path);
+      } else if (file instanceof TFolder) {
+        await this.service.folderRenamed(oldPath, file.path);
+        // Pending timers/hints keyed by old paths are no longer meaningful.
+        for (const path of [...this.captureTimers.keys()]) {
+          if (path === normalizePath(oldPath) || path.startsWith(`${normalizePath(oldPath)}/`)) {
+            this.cancelScheduledCapture(path);
+          }
+        }
+      }
+    } catch (error) {
+      console.error("[record-my-learning] 处理重命名失败", error);
+    }
+  }
+
+  private scheduleCapture(path: string): void {
+    const existing = this.captureTimers.get(path);
+    if (existing !== undefined) window.clearTimeout(existing);
+    const previousHint = this.captureHints.get(path) ?? false;
+    const localNow = this.service.wasRecentlyEditedByUser(path);
+    this.captureHints.set(path, previousHint || localNow);
+    const timer = window.setTimeout(() => {
+      void this.flushScheduledCapture(path);
+    }, CAPTURE_DEBOUNCE_MS);
+    this.captureTimers.set(path, timer);
+  }
+
+  private cancelScheduledCapture(path: string): void {
+    const timer = this.captureTimers.get(path);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      this.captureTimers.delete(path);
+    }
+    this.captureHints.delete(path);
+  }
+
+  private async flushScheduledCapture(path: string): Promise<void> {
+    this.captureTimers.delete(path);
+    const hint = this.captureHints.get(path);
+    this.captureHints.delete(path);
+    const localHint = hint ?? this.service.wasRecentlyEditedByUser(path);
+    try {
+      await this.service.capturePath(path, { external: !localHint });
+    } catch (error) {
+      console.error("[record-my-learning] 捕获本地 diff 失败", error);
+    }
+  }
+
+  private onLedgerChanged(): void {
+    this.refreshStatus();
+  }
+
+  refreshStatus(): void {
+    if (!this.statusBarEl) return;
+    const snapshot = this.service.getStatusSnapshot();
+    const hasConflict = Boolean(snapshot.conflict && snapshot.pendingNotes > 0);
+    this.statusBarEl.empty();
+    this.statusBarEl.toggleClass("ncl-status-pending", snapshot.pendingNotes > 0 && !hasConflict);
+    this.statusBarEl.toggleClass("ncl-status-conflict", hasConflict);
+    this.statusBarEl.toggleClass("ncl-status-idle", snapshot.pendingNotes === 0);
+    const iconEl = this.statusBarEl.createSpan({ cls: "ncl-status-icon" });
+    setIcon(iconEl, hasConflict ? "alert-triangle" : snapshot.pendingNotes > 0 ? "history" : "check");
+    let label: string;
+    let tooltip: string;
+    if (hasConflict) {
+      label = `记录冲突 · 待记录 ${snapshot.pendingNotes} 篇`;
+      tooltip = `周期记录笔记存在同步冲突，本地待记录 ${snapshot.pendingNotes} 篇已保留。点击打开记录面板处理：可合并写入最新目标或另存冲突副本。`;
+    } else if (snapshot.pendingNotes > 0) {
+      label = `待记录 ${snapshot.pendingNotes} 篇 · ${snapshot.pendingCharacters} 字`;
+      tooltip = "点击打开记录面板，查看待记录 diff 并确认记录到周期笔记。";
+    } else {
+      label = "变更已记录";
+      tooltip = "当前没有待记录变更。点击打开记录面板查看状态与上次记录。";
+    }
+    this.statusBarEl.createSpan({ text: label });
+    this.statusBarEl.setAttribute("aria-label", tooltip);
+    this.statusBarEl.setAttribute("title", tooltip);
+    if (this.ribbonEl) {
+      const ribbonLabel =
+        snapshot.pendingNotes > 0
+          ? hasConflict
+            ? `打开记录面板（有冲突，待记录 ${snapshot.pendingNotes} 篇）`
+            : `打开记录面板（待记录 ${snapshot.pendingNotes} 篇）`
+          : "打开记录面板（暂无待记录）";
+      this.ribbonEl.setAttribute("aria-label", ribbonLabel);
+      this.ribbonEl.setAttribute("title", ribbonLabel);
+    }
+    this.refreshPanelViews();
+  }
+
+  private async handleRecordAllClick(): Promise<void> {
+    const snapshot = this.service.getStatusSnapshot();
+    if (snapshot.conflict && snapshot.pendingNotes > 0) {
+      this.rememberConflictAttempt(snapshot.conflict.message, snapshot.conflict.targetPath);
+      this.openConflictModal();
+      return;
+    }
+    await this.commitFromUi({ trigger: "manual" });
+  }
+
+  private async mergeCurrentRecordFile(): Promise<void> {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    const file = view?.file;
+    if (!view || !file) {
+      new Notice("请先打开一篇记录笔记（日记/周期笔记）。", 4000);
+      return;
+    }
+    if (this.recordMergeInFlight) {
+      new Notice("正在合并记录，请稍候…", 2500);
+      return;
+    }
+    this.recordMergeInFlight = true;
+    try {
+      const result = await this.service.mergeCurrentRecordFile(file.path, {
+        content: view.getViewData()
+      });
+      if (result.ok) {
+        const details: string[] = [];
+        if (result.aiMergedGroups > 0) details.push(`AI 合并 ${result.aiMergedGroups} 组`);
+        if (result.localMergedGroups > 0) details.push(`本地合并 ${result.localMergedGroups} 组`);
+        if (result.reusedSummaryGroups > 0) {
+          details.push(`沿用单条摘要 ${result.reusedSummaryGroups} 组`);
+        }
+        const detail = details.length > 0 ? `；${details.join("，")}` : "";
+        new Notice(
+          `已按来源笔记合并 ${result.mergedSourceLines} 条重复记录为 ${result.mergedGroups} 行（当前共 ${result.resultRecordLines} 条记录${detail}）。`,
+          7500
+        );
+      } else if (result.reason === "nothing") {
+        new Notice(result.message, 4000);
+      } else {
+        new Notice(`合并记录失败：${result.message}`, 8500);
+      }
+    } catch (error) {
+      new Notice(`合并记录失败：${errorText(error)}`, 8500);
+    } finally {
+      this.recordMergeInFlight = false;
+      this.refreshStatus();
+    }
+  }
+
+  private async recordCurrentNote(): Promise<void> {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    const file = view?.file;
+    if (!view || !file) {
+      new Notice("请先打开一篇 Markdown 笔记。", 3500);
+      return;
+    }
+    const snapshot = this.service.getStatusSnapshot();
+    if (snapshot.conflict && snapshot.pendingNotes > 0) {
+      new Notice("周期记录笔记存在待处理冲突，请先在弹出窗口中合并或另存副本。", 6000);
+      this.rememberConflictAttempt(snapshot.conflict.message, snapshot.conflict.targetPath);
+      this.openConflictModal();
+      return;
+    }
+    await this.commitFromUi(
+      {
+        trigger: "manual",
+        paths: [file.path],
+        editorOverride: { path: file.path, content: view.getViewData() }
+      },
+      true
+    );
+  }
+
+  private async runAutoCommit(): Promise<void> {
+    const before = this.service.getStatusSnapshot();
+    if (before.pendingNotes === 0) return;
+    if (before.conflict) {
+      // Keep local pending data untouched until the user resolves the conflict.
+      return;
+    }
+    const result = await this.service.commitAll({ trigger: "auto" });
+    this.lastOperationResult = resultFromCommit(result, {
+      action: "auto-record",
+      at: Date.now()
+    });
+    if (result.ok) {
+      let text = `已自动记录 ${result.notesCommitted.length} 篇笔记变更（${result.stats.total} 字）→ ${result.writePath}`;
+      if (result.aiFallbackCount > 0) {
+        text += `；AI 总结本地回退 ${result.aiFallbackCount} 篇`;
+      }
+      new Notice(text, 6000);
+    } else if (result.reason === "conflict") {
+      new Notice(
+        "自动记录已暂停：周期记录笔记存在同步冲突，待记录 diff 已保留。打开记录面板（状态栏或左侧图标）即可合并写入最新目标或另存冲突副本。",
+        10000
+      );
+    } else if (result.reason === "invalid-config" || result.reason === "error") {
+      new Notice(`自动记录未完成：${result.message}`, 8000);
+    }
+    this.refreshStatus();
+    this.refreshReviewViews();
+    this.refreshSettingsTabIfOpen();
+  }
+
+  async openCurrentTargetNote(): Promise<void> {
+    const target = resolvePeriodicPath(this.settings, Date.now());
+    if (!target.ok) {
+      new Notice(`无法解析周期记录笔记路径：${target.error}`, 6000);
+      return;
+    }
+    const abstract = this.app.vault.getAbstractFileByPath(normalizePath(target.path));
+    if (!(abstract instanceof TFile)) {
+      new Notice(`当前周期记录笔记尚未生成：${target.path}`, 4500);
+      return;
+    }
+    try {
+      await this.app.workspace.getLeaf(false).openFile(abstract);
+    } catch (error) {
+      new Notice(`无法打开当前周期记录笔记：${errorText(error)}`, 4500);
+    }
+  }
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
