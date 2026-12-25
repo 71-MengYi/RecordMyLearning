@@ -5,7 +5,7 @@ import { builtinModules } from "node:module";
 const prod = process.argv[2] === "production";
 
 const banner = `/*
- * record-my-learning v1.3.1
+ * record-my-learning v1.4.0
  * Local-first note change tracking for Obsidian.
  * Built from TypeScript source in src/.
  */`;

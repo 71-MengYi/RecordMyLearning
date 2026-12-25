@@ -20,16 +20,29 @@ const OLD_V1_2_0_DATA = {
   aiTimeoutSec: 30
 };
 
+/** The same legacy data after normalization: pathTemplate is dropped. */
+const OLD_V1_2_0_NORMALIZED = {
+  destinationRoot: "记录",
+  autoCommitHours: 2,
+  excludedFolders: ["模板"],
+  showWordCount: false,
+  showRatioBar: true,
+  showAiSummary: true,
+  aiBaseUrl: "https://api.example.com/v1",
+  aiModel: "example-model",
+  aiTimeoutSec: 30,
+  onboardingDismissed: true
+};
+
 describe("D2 defaults and fresh installs", () => {
   it("defaults AI summaries to off and keeps the onboarding card visible", () => {
     expect(DEFAULT_SETTINGS.showAiSummary).toBe(false);
     expect(DEFAULT_SETTINGS.onboardingDismissed).toBe(false);
   });
 
-  it("keeps every other default value unchanged", () => {
+  it("keeps every other default value unchanged and has no pathTemplate field", () => {
     expect(DEFAULT_SETTINGS).toEqual({
       destinationRoot: "变更记录",
-      pathTemplate: "YYYY/YYYY-MM/YYYY-MM-DD",
       autoCommitHours: null,
       excludedFolders: [],
       showWordCount: true,
@@ -40,6 +53,7 @@ describe("D2 defaults and fresh installs", () => {
       aiTimeoutSec: 20,
       onboardingDismissed: false
     });
+    expect("pathTemplate" in DEFAULT_SETTINGS).toBe(false);
   });
 
   it("normalizes null, undefined, empty and non-object input as a fresh install", () => {
@@ -56,14 +70,30 @@ describe("onboarding normalization for existing installs", () => {
   it("treats an old v1.2.0 data.json as upgraded and never re-prompts onboarding", () => {
     const settings = normalizeSettings(OLD_V1_2_0_DATA);
     expect(settings.onboardingDismissed).toBe(true);
-    // Every saved value, including the old default showAiSummary: true, survives.
-    expect(settings).toEqual({ ...OLD_V1_2_0_DATA, onboardingDismissed: true });
+    // Every saved value, including the old default showAiSummary: true, survives;
+    // the removed pathTemplate field is ignored and not echoed back.
+    expect(settings).toEqual(OLD_V1_2_0_NORMALIZED);
+    expect("pathTemplate" in settings).toBe(false);
+    expect(Object.keys(settings)).not.toContain("pathTemplate");
+  });
+
+  it("loads legacy data.json containing only removed/unknown fields without errors", () => {
+    const legacyTemplateOnly = normalizeSettings({
+      pathTemplate: "YYYY-MM-DD HH:mm"
+    });
+    expect(legacyTemplateOnly).toEqual({
+      ...DEFAULT_SETTINGS,
+      onboardingDismissed: true
+    });
+    expect("pathTemplate" in legacyTemplateOnly).toBe(false);
+    expect(normalizeSettings(legacyTemplateOnly)).toEqual(legacyTemplateOnly);
   });
 
   it("keeps an explicitly saved showAiSummary: false while marking the install as upgraded", () => {
     const settings = normalizeSettings({ ...OLD_V1_2_0_DATA, showAiSummary: false });
     expect(settings.showAiSummary).toBe(false);
     expect(settings.onboardingDismissed).toBe(true);
+    expect("pathTemplate" in settings).toBe(false);
   });
 
   it("treats any object with at least one existing key as an existing install", () => {
@@ -139,11 +169,12 @@ describe("onboarding normalization for existing installs", () => {
     for (const raw of inputs) {
       const once = normalizeSettings(raw);
       expect(normalizeSettings(once)).toEqual(once);
+      expect("pathTemplate" in once).toBe(false);
     }
   });
 
   it("exposes onboardingDismissed as part of the typed LedgerSettings shape", () => {
-    const settings: LedgerSettings = { ...OLD_V1_2_0_DATA, onboardingDismissed: false };
+    const settings: LedgerSettings = { ...OLD_V1_2_0_NORMALIZED, onboardingDismissed: false };
     expect(normalizeSettings(settings)).toMatchObject({
       destinationRoot: "记录",
       showAiSummary: true,
@@ -154,7 +185,7 @@ describe("onboarding normalization for existing installs", () => {
 });
 
 describe("existing normalization behaviour stays intact", () => {
-  it("trims strings and clamps invalid hours and timeout like before", () => {
+  it("trims strings, drops legacy pathTemplate and clamps invalid hours and timeout like before", () => {
     const settings = normalizeSettings({
       destinationRoot: " 记录 ",
       pathTemplate: " YYYY ",
@@ -165,7 +196,7 @@ describe("existing normalization behaviour stays intact", () => {
       aiTimeoutSec: 999
     });
     expect(settings.destinationRoot).toBe("记录");
-    expect(settings.pathTemplate).toBe("YYYY");
+    expect("pathTemplate" in settings).toBe(false);
     expect(settings.autoCommitHours).toBeNull();
     expect(settings.excludedFolders).toEqual(["模板", "草稿"]);
     expect(settings.aiBaseUrl).toBe("https://api.example.com/v1");

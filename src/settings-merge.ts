@@ -20,7 +20,6 @@ function stringArraysEqual(a: readonly string[], b: readonly string[]): boolean 
 export function settingsEqual(a: LedgerSettings, b: LedgerSettings): boolean {
   return (
     a.destinationRoot === b.destinationRoot &&
-    a.pathTemplate === b.pathTemplate &&
     a.autoCommitHours === b.autoCommitHours &&
     stringArraysEqual(a.excludedFolders, b.excludedFolders) &&
     a.showWordCount === b.showWordCount &&
@@ -40,7 +39,6 @@ export function settingsEqual(a: LedgerSettings, b: LedgerSettings): boolean {
  */
 export function applySettingsInPlace(target: LedgerSettings, source: LedgerSettings): void {
   target.destinationRoot = source.destinationRoot;
-  target.pathTemplate = source.pathTemplate;
   target.autoCommitHours = source.autoCommitHours;
   target.excludedFolders = [...source.excludedFolders];
   target.showWordCount = source.showWordCount;
@@ -64,9 +62,6 @@ export function mergeExternalSettings(
   const merged = cloneSettings(remote);
   if (current.destinationRoot !== baseline.destinationRoot) {
     merged.destinationRoot = current.destinationRoot;
-  }
-  if (current.pathTemplate !== baseline.pathTemplate) {
-    merged.pathTemplate = current.pathTemplate;
   }
   if (current.autoCommitHours !== baseline.autoCommitHours) {
     merged.autoCommitHours = current.autoCommitHours;

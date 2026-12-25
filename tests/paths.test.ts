@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  MONTHLY_PERIOD_TEMPLATE,
   computeNextAutoDue,
+  displayNameFromPath,
   isExcludedBySettings,
   resolveConflictCopyPath,
   resolvePeriodicPath,
-  templatePreview,
-  validateDestinationRoot,
-  validatePathTemplate
+  validateDestinationRoot
 } from "../src/core/paths";
 import { DEFAULT_SETTINGS, normalizeSettings, parseAutoCommitHours, parseExcludedFoldersText } from "../src/settings-model";
 
@@ -14,71 +14,68 @@ function at(year: number, month: number, day: number, hour = 9, minute = 41): nu
   return new Date(year, month - 1, day, hour, minute, 0).getTime();
 }
 
-describe("periodic path templates", () => {
-  const base = { destinationRoot: "变更记录", pathTemplate: "YYYY/YYYY-MM/YYYY-MM-DD" };
-
-  it("resolves daily nested paths", () => {
-    const result = resolvePeriodicPath(base, at(2026, 12, 25));
-    expect(result).toEqual({
+describe("fixed monthly periodic paths", () => {
+  it("always resolves to root/YYYY-MM.md directly under the destination root", () => {
+    expect(MONTHLY_PERIOD_TEMPLATE).toBe("YYYY-MM");
+    expect(resolvePeriodicPath({ destinationRoot: "变更记录" }, at(2026, 12, 25))).toEqual({
       ok: true,
-      path: "变更记录/2026/2026-12/2026-12-25.md",
-      relativeLabel: "2026/2026-12/2026-12-25",
-      basename: "2026-12-25"
+      path: "变更记录/2026-12.md",
+      relativeLabel: "2026-12",
+      basename: "2026-12"
+    });
+    expect(resolvePeriodicPath({ destinationRoot: "日志" }, at(2026, 12, 31, 23, 59))).toMatchObject({
+      ok: true,
+      path: "日志/2026-12.md",
+      relativeLabel: "2026-12",
+      basename: "2026-12"
     });
   });
 
-  it("supports month, quarter, ISO week and year templates", () => {
-    const stamp = at(2026, 12, 25);
-    expect(resolvePeriodicPath({ destinationRoot: "日志", pathTemplate: "YYYY/YYYY-MM" }, stamp)).toMatchObject({
+  it("rolls over to a new monthly file at local month boundaries", () => {
+    expect(resolvePeriodicPath({ destinationRoot: "记录" }, at(2027, 1, 1, 0, 0))).toEqual({
       ok: true,
-      path: "日志/2026/2026-12.md"
+      path: "记录/2027-01.md",
+      relativeLabel: "2027-01",
+      basename: "2027-01"
     });
-    expect(resolvePeriodicPath({ destinationRoot: "日志", pathTemplate: "YYYY/[Q]Q" }, stamp)).toMatchObject({
+    expect(resolvePeriodicPath({ destinationRoot: "记录" }, at(2024, 2, 29, 12, 0))).toMatchObject({
       ok: true,
-      path: "日志/2026/Q4.md"
+      path: "记录/2024-02.md"
     });
-    expect(resolvePeriodicPath({ destinationRoot: "日志", pathTemplate: "GGGG-[W]WW" }, stamp)).toMatchObject({
+    expect(resolvePeriodicPath({ destinationRoot: "记录" }, at(2026, 6, 15, 12, 0))).toMatchObject({
       ok: true,
-      path: "日志/2026-W52.md"
-    });
-    expect(resolvePeriodicPath({ destinationRoot: "日志", pathTemplate: "YYYY" }, stamp)).toMatchObject({
-      ok: true,
-      path: "日志/2026.md"
-    });
-    expect(resolvePeriodicPath({ destinationRoot: "日志", pathTemplate: "YYYY-MM-DD" }, stamp)).toMatchObject({
-      ok: true,
-      path: "日志/2026-12-25.md"
+      path: "记录/2026-06.md"
     });
   });
 
-  it("strips a trailing .md and extra slashes", () => {
-    const result = resolvePeriodicPath(
-      { destinationRoot: "/记录/", pathTemplate: "/YYYY/MM//DD.md/" },
-      at(2026, 12, 25)
-    );
-    expect(result).toMatchObject({ ok: true, path: "记录/2026/12/25.md" });
+  it("normalizes slashes around the destination root", () => {
+    const result = resolvePeriodicPath({ destinationRoot: "/记录/" }, at(2026, 12, 25));
+    expect(result).toMatchObject({ ok: true, path: "记录/2026-12.md" });
+    expect(resolvePeriodicPath({ destinationRoot: " 记录//子目录 " }, at(2026, 12, 25))).toEqual({
+      ok: true,
+      path: "记录/子目录/2026-12.md",
+      relativeLabel: "2026-12",
+      basename: "2026-12"
+    });
   });
 
-  it("rejects unsafe or invalid paths", () => {
+  it("rejects unsafe or invalid destination roots", () => {
     expect(validateDestinationRoot("")).toContain("不能为空");
     expect(validateDestinationRoot("../外面")).toContain("..");
-    expect(resolvePeriodicPath({ destinationRoot: "../x", pathTemplate: "YYYY" }, at(2026, 1, 1)).ok).toBe(false);
-    expect(validatePathTemplate("YYYY/../../x")).toContain("..");
-    expect(validatePathTemplate("YYYY-MM-DD HH:mm")).toContain("不支持");
-    expect(validatePathTemplate("[.obsidian]/YYYY")).toContain("系统目录");
-    expect(resolvePeriodicPath({ destinationRoot: "记录", pathTemplate: "YYYY/[Q" }, at(2026, 1, 1)).ok).toBe(false);
+    expect(validateDestinationRoot(".obsidian/记录")).toContain("系统目录");
+    expect(validateDestinationRoot("记录:a")).toContain("不支持");
+    expect(resolvePeriodicPath({ destinationRoot: "" }, at(2026, 1, 1))).toMatchObject({
+      ok: false
+    });
+    expect(resolvePeriodicPath({ destinationRoot: "../x" }, at(2026, 1, 1)).ok).toBe(false);
+    expect(resolvePeriodicPath({ destinationRoot: "记录:a" }, at(2026, 1, 1)).ok).toBe(false);
   });
 
-  it("previews future destinations and conflict copy names", () => {
-    const rows = templatePreview({ destinationRoot: "记录", pathTemplate: "YYYY-MM-DD" }, at(2026, 12, 25));
-    expect(rows.map((row) => row.path)).toEqual([
-      "记录/2026-12-25.md",
-      "记录/2026-12-26.md",
-      "记录/2027-01-26.md"
-    ]);
-    expect(resolveConflictCopyPath("变更记录/2026/2026-12-25.md", at(2026, 12, 25, 10, 2))).toBe(
-      "变更记录/2026/2026-12-25.冲突副本-20261225-100200.md"
-    );
+  it("derives conflict copy names and display names from monthly paths", () => {
+    expect(
+      resolveConflictCopyPath("变更记录/2026-12.md", at(2026, 12, 25, 10, 2))
+    ).toBe("变更记录/2026-12.冲突副本-20261225-100200.md");
+    expect(displayNameFromPath("变更记录/2026-12.md")).toBe("2026-12");
   });
 });
 
@@ -111,7 +108,7 @@ describe("settings and exclusions", () => {
 
   it("excludes destination, explicit folders and Obsidian system dirs", () => {
     const settings = { ...DEFAULT_SETTINGS, destinationRoot: "变更记录", excludedFolders: ["模板", "归档/旧"] };
-    expect(isExcludedBySettings("变更记录/2026/2026-12-25.md", settings)).toBe(true);
+    expect(isExcludedBySettings("变更记录/2026-12.md", settings)).toBe(true);
     expect(isExcludedBySettings("模板/日记.md", settings)).toBe(true);
     expect(isExcludedBySettings("归档/旧/a.md", settings)).toBe(true);
     expect(isExcludedBySettings("归档/新/a.md", settings)).toBe(false);

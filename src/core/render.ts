@@ -240,17 +240,17 @@ function toEol(text: string, eol: "\n" | "\r\n"): string {
 }
 
 /**
- * Newly created periodic notes start directly with record lines; Obsidian
- * already shows the filename as the inline title, so no H1 is added.
+ * Legacy helper retained for compatibility and old-format callers. New
+ * monthly notes are composed with `composeMonthlyNewContent` in
+ * `monthly-note.ts`, which adds the `## YYYY-MM-DD` day heading.
  */
 export function composeNewTargetContent(lines: readonly string[]): string {
   return lines.length > 0 ? `${lines.join("\n")}\n` : "";
 }
 
 /**
- * Returns only the bytes to append to an existing target. Existing content is
- * never rewritten; no blank line is inserted between consecutive records, so
- * every commit simply adds one line per record at the end of the note.
+ * Legacy helper retained for compatibility and old-format callers. Monthly
+ * commits now use `planMonthlyInsertion` in `monthly-note.ts`.
  */
 export function composeAppendPayload(existingRaw: string, lines: readonly string[]): string {
   if (lines.length === 0) return "";
@@ -264,14 +264,18 @@ export function composeAppendPayload(existingRaw: string, lines: readonly string
 export function composeConflictCopyContent(
   originalTargetPath: string,
   createdAt: number,
-  lines: readonly string[]
+  lines: readonly string[],
+  dayKey?: string
 ): string {
   const originalName = displayNameFromPath(originalTargetPath);
   const link = wikilinkForNote(originalTargetPath, originalName);
+  const heading =
+    dayKey !== undefined && dayKey.trim() !== "" ? [`## ${dayKey}`, ""] : [];
   return [
     "# Record My Learning · 冲突副本",
     `> 原目标：${link} · 另存于 ${formatDateTime(createdAt)}`,
     "",
+    ...heading,
     ...lines,
     ""
   ].join("\n");

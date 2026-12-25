@@ -116,7 +116,6 @@ describe("external settings three-way merge (D5)", () => {
     expect(settingsEqual(base, cloneSettings(base))).toBe(true);
     const mutations: Array<Partial<LedgerSettings>> = [
       { destinationRoot: "x" },
-      { pathTemplate: "YYYY" },
       { autoCommitHours: 1 },
       { excludedFolders: ["x"] },
       { showWordCount: false },
@@ -130,5 +129,34 @@ describe("external settings three-way merge (D5)", () => {
     for (const mutation of mutations) {
       expect(settingsEqual(base, make(mutation))).toBe(false);
     }
+  });
+
+  it("ignores the removed legacy pathTemplate field when normalizing, cloning and merging", () => {
+    const legacyRaw = {
+      ...DEFAULT_SETTINGS,
+      destinationRoot: "旧目录",
+      pathTemplate: "YYYY/YYYY-MM/YYYY-MM-DD"
+    };
+    const normalized = normalizeSettings(legacyRaw);
+    expect(normalized.destinationRoot).toBe("旧目录");
+    expect("pathTemplate" in normalized).toBe(false);
+    expect(Object.keys(normalized)).toEqual(Object.keys(DEFAULT_SETTINGS));
+
+    const baseline = make();
+    const current = cloneSettings(baseline);
+    const remote = normalizeSettings({
+      ...baseline,
+      destinationRoot: "同步/目录",
+      pathTemplate: "YYYY"
+    });
+    const merged = mergeExternalSettings(baseline, current, remote);
+    expect(merged.destinationRoot).toBe("同步/目录");
+    expect("pathTemplate" in merged).toBe(false);
+    expect(Object.keys(cloneSettings(merged))).toEqual(Object.keys(DEFAULT_SETTINGS));
+
+    const target = make();
+    applySettingsInPlace(target, merged);
+    expect(target).toEqual(merged);
+    expect("pathTemplate" in target).toBe(false);
   });
 });

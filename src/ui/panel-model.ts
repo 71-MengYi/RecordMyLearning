@@ -300,7 +300,7 @@ export function summarizePanelCards(cards: readonly RecordPanelCard[]): RecordPa
 // ---------------------------------------------------------------------------
 
 export function resolvePanelTarget(
-  settings: Pick<LedgerSettings, "destinationRoot" | "pathTemplate">,
+  settings: Pick<LedgerSettings, "destinationRoot">,
   now: number,
   override?: RecordPanelTargetInfo
 ): RecordPanelTargetInfo {
@@ -318,7 +318,7 @@ export function describeAutoRecord(info: RecordPanelAutoInfo, now: number): Reco
   if (!info.enabled) {
     return {
       label: "自动记录：关闭",
-      detail: hostText || "自动记录已关闭，只有手动记录才会写入周期笔记。",
+      detail: hostText || "自动记录已关闭，只有手动记录才会写入当月月记的当天标题下。",
       enabled: false
     };
   }

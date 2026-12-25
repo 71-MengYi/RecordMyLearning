@@ -3,29 +3,38 @@ title: 隔离 Obsidian 实测与 mock AI 经验
 when: 当需要真实 Obsidian 验证插件、调试阅读视图或模拟 AI 时
 tags: [测试, Obsidian, 环境坑]
 updated: 2026-12-25
-source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真实使用热修发布整理
+source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真实使用热修；v1.4.0 固定月度记录发布整理
 ---
 
 ## 状态
-- **v1.3.1 尚未完成真实 Obsidian 1.15 实机复验（待用户覆盖 1.3.0 后复测）**：记录面板、回顾视图、阅读增强、设置页/首次引导、外部设置重载、状态栏键盘操作均未完成 v1.3.x 实机冒烟；以下隔离方法与环境坑来自 v1.0–v1.2 实测，不代表 v1.3.1 已验证。
-- **v1.3.0 真实使用反馈（2026-12-25，用户真实 Obsidian 1.15）→ 已作为 v1.3.1 热修发布**：用户报告回顾视图始终报“暂时无法读取记录”、设置页显示不全/缺项、以及“实际已打开设置却提示无法自动打开设置页”。修复已构建 `dist/main.js`（288,832 字节）并打包 `release/record-my-learning-1.3.1.zip`（12 个条目）；**修复版仅经临时 Chromium DOM harness（mock API）复测，完整真实 Obsidian 实机复验仍待用户完成，真实双端 Sync 验收未执行**。教训与修复见下。
+- **v1.4.0 尚未完成真实 Obsidian 1.15 实机复验（待用户）**：记录面板、回顾视图、阅读增强、设置页/首次引导、外部设置重载、状态栏键盘操作以及 v1.4.0 新的固定月记写入链路均未完成 v1.4.0 实机冒烟；以下隔离方法与环境坑来自 v1.0–v1.2 实测，不代表 v1.4.0 已验证。
+- **v1.4.0 当前仅有纯模型单测 + 模拟 DOM harness**：子任务在临时真实 Chromium + 忠实 Obsidian DOM mock + mock Obsidian API harness（mock API，`addClass` 不拆空格）中验证**设置页 25/25、回顾视图 71/71**；临时环境已清理，**不是真实 Obsidian 1.15 实机**，也未连接真实 AI 或真实 Sync。真实双端 Sync 验收未执行（D5 未关闭）。
+- **v1.3.0 真实使用反馈（2026-12-25，用户真实 Obsidian 1.15）→ 已作为 v1.3.1 热修发布并保留在 v1.4.0**：用户报告回顾视图始终报“暂时无法读取记录”、设置页显示不全/缺项、以及“实际已打开设置却提示无法自动打开设置页”。修复已随 v1.3.1 发布（dist 288,832 字节、zip 399,197 字节，历史）；v1.4.0 保留这些修复（当前 dist 285,419 字节、zip 12 条目 420,539 字节，见 release-checklist）。**修复版仅经临时 Chromium DOM harness（mock API）与 v1.4.0 子任务 harness 复测，完整真实 Obsidian 实机复验仍待用户完成，真实双端 Sync 验收未执行**。教训与修复见下。
 
-## v1.3.0 真实使用暴露的坑（已修，v1.3.1 发布）
-- **回顾视图初次加载必报读取错误**：`initialize()`/`loadScope()` 加载完把 `this.model = null` 再 `render()`，而旧 `render()` 只在 `this.model` 已为真时才 `rebuildModel()`，结果空模型直接落到错误态并显示“暂时无法读取记录”。修复：当 `hasLoadedOnce && !loading && !loadError` 时始终在 `render()` 里从 `currentEntries` 重建模型（过滤/切换/刷新都走同一路径），并给 `buildFullBody` 加错误兜底。**纯模型单测完全测不到这个 bug**——必须实际执行 `ItemView.onOpen()` 的 DOM 渲染（可用真实 Chromium + 轻量 Obsidian mock，一次性 harness 用完清理）。v1.3.1 打包前已用该方式复测（周/月/年/全部四视图正常），但不等同真实 Obsidian 实机复验。
-- **设置页缺项 + openSettings 误报的真实根因（真实 Obsidian 反馈截图确认）**：`src/settings-tab.ts` 对真实 DOM 元素调用了 `.addClass("ncl-settings-input ncl-settings-input--mono")`（模板输入框）和 `.addClass("ncl-settings-input ncl-settings-textarea")`（排除目录）。Obsidian 的 `HTMLElement.addClass(...classes)` **不会按空格拆分**，每个参数直接传给 `classList.add`，多 token 字符串会抛 `Failed to execute 'add' on 'DOMTokenList' ... contains HTML space characters`（`Setting.setClass` 才会 split）。该异常中断 `renderLocationSection` 之后的内容；且 Obsidian `Modal.open()` 先挂载并置 `isOpen=true` 再同步 `onOpen()`（→ tab.renderTab → `display()`），异常沿 `setting.open()/openTabById()` 冒到 `main.openSettings()` 的 catch，于是“设置已打开却弹无法自动打开设置页”。修复（已随 v1.3.1 发布）：两处改为 `addClass("a", "b")` 分开传参；每个分区 `safeRender` 错误隔离与诊断摘要/兜底；`openSettings()` 分开捕获并保留“modal 已打开不弹失败 Notice”的防御。**模拟 DOM 必须让 `addClass/removeClass/toggleClass` 像真实 Obsidian 一样不拆分空格**，否则会漏掉这类 bug（第一次 mock 拆分了空格，导致误判通过）。
+## v1.4.0 待实机复验的重点（真实验证时优先覆盖）
+- 固定月记：首次提交创建 `<根目录>/YYYY-MM.md`（`## YYYY-MM-DD` + 空行 + 独立记录行）；同一天再次提交追加到同一标题下、不新增标题/不合并行；跨日追加空行 + 新日期标题；跨月新建 `YYYY-MM.md`；异常乱序（当天标题后已有其它日期标题，例如手工准备的文件）用 `modify` 精确插入当天区块末尾，逐字节保留其它日期记录、手写、空行、CRLF/LF；写入失败/回读失败保留 pending 并可幂等重试。自动单测覆盖见 `monthly-note.test.ts` 38、`ledger.test.ts` 55，但不能替代真实 Obsidian Vault 写入与 UI 反馈验证。
+- 设置页：记录根目录输入与校验/错误提示、只读预览（本月/下月路径、今日标题、同日再次记录）、固定月记规则、折叠的排除目录；**不再有路径模板输入/预设/token 帮助**；旧 `data.json` 含 `pathTemplate` 时可正常加载且不报错、不写回；旧 pending 仍可提交；首次引导第 1 步文案/只读预览；分区 `safeRender` 诊断无错误。
+- 回顾视图：仅列根目录直属 `YYYY-MM.md`；按当月合法 `## YYYY-MM-DD` 标题归属日期；周/月/年按记录日期范围过滤（跨月文件只显示范围内日期）、时间线按日期区块 `YYYY-MM-DD · 周X` 分组；日格下钻、旧版日/周/月/季/年文件与两类副本/嵌套/未知文件不读取/不显示/不计数；旧同名 `YYYY-MM.md` 的无标题行忽略；默认月份定位（当前月无记录回退最近有记录月份）；空态/读取失败。自动单测 `record-history.test.ts` 30 与模拟 harness 71/71，仍非实机。
+- 冲突与副本：冲突弹窗「追加到最新笔记（保留双方）」按固定月记写入并保留外部内容；「另存为副本」的插件副本含 `## YYYY-MM-DD` 日期标题、只读保留、不覆盖已存在副本/Sync 冲突文件；回顾忽略所有副本。
+- 阅读增强：新格式每天 `## YYYY-MM-DD` 标题下的记录列表节能否被 `:has`/getSectionInfo 可靠匹配并获得卡片样式（尤其一个笔记内多个日期标题、空行、手写内容/标题混合）——当前只有 `reading-model.test.ts` 28 与构建检查，**未在任何真实 Obsidian 或模拟阅读视图 DOM 冒烟中验证**。
+- 旧数据：升级前备份；真实 Obsidian 升级后确认旧版记录文件仍在磁盘但不再被读取/展示，插件未自动删除任何旧文件；若旧文件同名 `YYYY-MM.md` 且无标题，新提交在 EOF 追加日期区块、旧无标题行被回顾忽略。
+
+## v1.3.0 真实使用暴露的坑（已修，v1.3.1 发布，v1.4.0 保留）
+- **回顾视图初次加载必报读取错误**：`initialize()`/`loadScope()` 加载完把 `this.model = null` 再 `render()`，而旧 `render()` 只在 `this.model` 已为真时才 `rebuildModel()`，结果空模型直接落到错误态并显示“暂时无法读取记录”。修复：当 `hasLoadedOnce && !loading && !loadError` 时始终在 `render()` 里从 `currentEntries` 重建模型（过滤/切换/刷新都走同一路径），并给 `buildFullBody` 加错误兜底。**纯模型单测完全测不到这个 bug**——必须实际执行 `ItemView.onOpen()` 的 DOM 渲染（可用真实 Chromium + 轻量 Obsidian mock，一次性 harness 用完清理）。v1.4.0 新模型继续保留该修复；v1.4.0 模拟 harness 验证回顾 71/71，但不等同真实 Obsidian 实机复验。
+- **设置页缺项 + openSettings 误报的真实根因（真实 Obsidian 反馈确认）**：`src/settings-tab.ts` 对真实 DOM 元素调用了 `.addClass("ncl-settings-input ncl-settings-input--mono")`（v1.3.0 的模板输入框，v1.4.0 已随模板移除）和 `.addClass("ncl-settings-input ncl-settings-textarea")`（排除目录文本域）。Obsidian 的 `HTMLElement.addClass(...classes)` **不会按空格拆分**，每个参数直接传给 `classList.add`，多 token 字符串会抛 `Failed to execute 'add' on 'DOMTokenList' ... contains HTML space characters`（`Setting.setClass` 才会 split）。该异常中断 `renderLocationSection` 之后的内容；且 Obsidian `Modal.open()` 先挂载并置 `isOpen=true` 再同步 `onOpen()`（→ tab.renderTab → `display()`），异常沿 `setting.open()/openTabById()` 冒到 `main.openSettings()` 的 catch，于是“设置已打开却弹无法自动打开设置页”。修复并保留：两处改为 `addClass("a", "b")` 分开传参（排除目录文本域仍在，必须继续分参）；每个分区 `safeRender` 错误隔离与诊断摘要/兜底；`openSettings()` 分开捕获并保留“modal 已打开不弹失败 Notice”的防御。**模拟 DOM 必须让 `addClass/removeClass/toggleClass` 像真实 Obsidian 一样不拆分空格**，否则会漏掉这类 bug（第一次 mock 拆分了空格，导致误判通过）。
 - **Obsidian 1.15 `Setting.setHeading()` 的真实类名是 `.setting-item-heading`**（不是旧代码/模拟里的 `.set-heading`）。样式写成 `.setting-item:is(.set-heading, .setting-item-heading)`（根 `styles.css` 与 `src/ui/styles/settings.css` 同步）；真实 Obsidian 1.15 的 `Setting`/组件方法可从 `C:\Program Files\Obsidian\resources\obsidian.asar` 只读核对（如 Modal.open、Setting、PluginSettingTab）。**DOM 类操作规则**：真实 Obsidian 的 `el.addClass(...args)` / `removeClass` / `toggleClass` 每个参数必须是单个 class token，多个 class 要么传多个参数要么用 `classList.add("a","b")`；只有 `Setting.setClass("a b")` 与 `createEl({ cls: "a b" })` 接受带空格字符串。
-- **v1.3.1 验证边界**：打包前用临时真实 Chromium + 忠实 Obsidian DOM harness（`addClass` 不拆空格、mock API；一次性临时环境，已清理）复测：回顾视图周/月/年/全部四视图正常渲染、设置页 17 项/5 个分区标题无缺失且无诊断错误。它是模拟 DOM 与 mock API，**不能替代真实 Obsidian 1.15 实机复测与真实双端 Sync 验收**。
+- **v1.3.1 验证边界（历史）**：打包前用临时真实 Chromium + 忠实 Obsidian DOM harness（`addClass` 不拆空格、mock API；一次性临时环境，已清理）复测：回顾视图周/月/年/全部四视图正常渲染、设置页 17 项/5 个分区标题无缺失且无诊断错误。它是模拟 DOM 与 mock API，**不能替代真实 Obsidian 1.15 实机复测与真实双端 Sync 验收**；v1.4.0 设置页结构与项数已变化（设置页 25/25 断言、回顾 71/71 断言，仍为模拟环境）。
 
 ## 隔离方法
 - 用 `Start-Process Obsidian.exe -ArgumentList "--user-data-dir=<workspace>/.tmp/smoke/userdata","--remote-debugging-port=9333"` 启动独立实例；`obsidian.json` 指向 `.tmp/smoke/vault`。
 - 绝不使用真实仓库/真实 `%APPDATA%\Obsidian`；测完 `Browser.close`、关闭 mock 服务并删除 `.tmp`。
-- 可用 Node CDP（WebSocket）驱动：`Runtime.evaluate` 调 `app.plugins.plugins["record-my-learning"]`，必要时临时覆写 `service.now` 控制提交时间，验证完不用还原（临时仓库）。
+- 可用 Node CDP（WebSocket）驱动：`Runtime.evaluate` 调 `app.plugins.plugins["record-my-learning"]`，必要时临时覆写 `service.now` 控制提交时间，验证完不用还原（临时仓库）；测 v1.4.0 月记时可用它跨日/跨月模拟提交时刻、准备乱序文件验证 modify 精确保留字节。
 - AI 用本地 `127.0.0.1:18080` mock `/v1/chat/completions`，通过插件 `data.json` 指向它；密钥不写文档与仓库。
 
-## 测试环境坑（v1.3.0/v1.3.1 实测）
-- Vitest 的 `obsidian` stub（`tests/obsidian-stub.ts`）只导出 `moment`；`ItemView`/`Plugin`/Modal 等 UI 文件不直接进单测导入链，可测规则放 `src/core/` 或 `src/ui/*model*.ts` 等纯模块。v1.3.1 自动测试仍为 13 个测试文件、257 个用例（热修未新增用例），`tsc --noEmit` 0 错误。
+## 测试环境坑（v1.3.0/v1.3.1/v1.4.0 实测）
+- Vitest 的 `obsidian` stub（`tests/obsidian-stub.ts`）只导出 `moment`；`ItemView`/`Plugin`/Modal 等 UI 文件不直接进单测导入链，可测规则放 `src/core/` 或 `src/ui/*model*.ts` 等纯模块。v1.4.0 自动测试为 **14 个测试文件、302 个用例**，`tsc --noEmit` 0 错误；含纯模块 `monthly-note.ts`（38 用例）。
 - 当前受限沙箱中 Vitest 默认 forks 会 `spawn EPERM`，需 `<NODE> node_modules/vitest/vitest.mjs run --pool=threads`；Node 用绝对路径 `C:/Users/Dayiy/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/node/bin/node.exe`（实测 v24.22.3）。
-- 同一沙箱中 esbuild 的 JS API（`node esbuild.config.mjs production`）也会因 spawn 子进程 `spawn EPERM` 失败；可运行同版本 `node_modules/@esbuild/win32-x64/esbuild.exe` CLI 并按配置文件同一参数直接构建（详见 `memory/release-checklist.md`），避免旧 `dist/main.js` 被打包。v1.3.1 实测产出 `dist/main.js` 288,832 字节（normalize 后 CRLF），`release/record-my-learning-1.3.1.zip` 12 个条目、SHA256SUMS.txt 四项重算匹配。
+- 同一沙箱中 esbuild 的 JS API（`node esbuild.config.mjs production`）也会因 spawn 子进程 `spawn EPERM` 失败；可运行同版本 `node_modules/@esbuild/win32-x64/esbuild.exe` CLI 并按配置文件同一参数直接构建（详见 `memory/release-checklist.md`），避免旧 `dist/main.js` 被打包。v1.4.0 实测产出 `dist/main.js` **285,419 字节**（normalize 后 CRLF、52 个 CRLF 换行、无 BOM），`release/record-my-learning-1.4.0.zip` **12 个条目、420,539 字节**，SHA256SUMS.txt 四项重算匹配。esbuild 会把中文压缩为 `\uXXXX`，bundle 关键词检查用 ASCII 命令/视图 id（如 `open-review-view`、`record-my-learning-panel`），并确认 `merge-current-record-file` 不在 bundle 中（内部旧 `mergeCurrentRecordFile` 字符串仍存在，属预期）；`v1.4.0` 仅在 banner 出现 1 次，不含 `v1.3.1`/`v1.3.0`。
 
 ## 环境坑
 - 反复新建 tab/toggle preview 可能把该实例的 workspace/阅读视图状态弄乱，表现为 `.markdown-preview-view` 为空；删除临时 vault 的 `.obsidian/workspace.json` 重启即可恢复，非插件内容问题。
@@ -33,4 +42,4 @@ source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真�
 - 用 `editor.setValue` 前先确认 `activeLeaf.view.getMode()==="source"` 且 active 文件正确，避免误写到别的笔记。
 
 ## 来源
-2026-12-25 v1.0–v1.2 隔离冒烟实测；2026-12-25 v1.3.0 发布整理；2026-12-25 v1.3.1 真实使用热修发布整理。
+2026-12-25 v1.0–v1.2 隔离冒烟实测；2026-12-25 v1.3.0 发布整理；2026-12-25 v1.3.1 真实使用热修发布整理；2026-12-25 v1.4.0 固定月度记录改造发布整理。

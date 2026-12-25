@@ -454,7 +454,7 @@ export class RecordPanelView extends ItemView {
       if (!data.target.ok) primary.title = "记录位置无效，请先修正设置";
       else if (data.cards.length === 0) primary.title = "当前没有待记录变更";
       else {
-        primary.title = "将全部待记录变更追加到周期记录笔记";
+        primary.title = "将全部待记录变更写入当月月记的当天标题下";
         primary.addEventListener("click", () => void this.recordAll());
       }
     }
@@ -539,7 +539,7 @@ export class RecordPanelView extends ItemView {
     if (target.ok) {
       empty.createEl("p", {
         cls: "ncl-empty-note",
-        text: "第一次记录时，会自动创建目标周期笔记。"
+        text: "第一次记录时，会自动创建当月月记（YYYY-MM.md），并写入当天的日期标题。"
       });
     }
   }

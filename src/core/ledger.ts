@@ -10,6 +10,11 @@ import {
 import { hashText, normalizeText } from "./hash";
 import { LocalStore } from "./local-store";
 import {
+  composeMonthlyNewContent,
+  formatDayKey,
+  planMonthlyInsertion
+} from "./monthly-note";
+import {
   displayNameFromPath,
   isExcludedBySettings,
   normalizeVaultPath,
@@ -32,8 +37,6 @@ import {
 } from "./pending";
 import {
   composeConflictCopyContent,
-  composeAppendPayload,
-  composeNewTargetContent,
   hasCommitLines,
   normalizeEol,
   renderCommitLines,
@@ -1041,22 +1044,36 @@ export class LedgerService {
       }
     }
 
+    const dayKey = formatDayKey(plan.createdAt);
     let createContent: string | null = null;
     let appendPayload: string | null = null;
+    let modifyContent: string | null = null;
     if (resolution === "copy") {
-      createContent = composeConflictCopyContent(targetPath, plan.createdAt, lines);
+      createContent = composeConflictCopyContent(targetPath, plan.createdAt, lines, dayKey);
     } else if (existing) {
-      // Only append new lines. Existing bytes are never rewritten, and no blank
-      // line or heading is inserted between consecutive one-line records.
-      appendPayload = composeAppendPayload(existingRaw, lines);
+      // Normal monthly-note updates stay append-only: same-day records and a
+      // new day block are appended at EOF. Only when a later day heading
+      // already follows today's heading must we insert inside that block with
+      // a byte-preserving full-file modify.
+      const writePlan = planMonthlyInsertion(existingRaw, dayKey, lines);
+      if (writePlan.kind === "append") {
+        appendPayload = writePlan.payload;
+      } else {
+        modifyContent = writePlan.content;
+      }
     } else {
-      createContent = composeNewTargetContent(lines);
+      createContent = composeMonthlyNewContent(dayKey, lines);
     }
 
-    const isCreateAttempt = !(existing && appendPayload !== null);
+    const isCreateAttempt = !(
+      existing &&
+      (appendPayload !== null || modifyContent !== null)
+    );
     try {
       if (existing && appendPayload !== null) {
         await this.vault.append(writePath, appendPayload);
+      } else if (existing && modifyContent !== null) {
+        await this.vault.modify(writePath, modifyContent);
       } else {
         await this.ensureParentFolders(writePath);
         if (await this.vault.exists(writePath)) {

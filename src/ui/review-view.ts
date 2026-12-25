@@ -13,7 +13,7 @@ import {
   daysInLocalMonth,
   formatLocalDateKey,
   getWeekStart,
-  isMarkdownInRecordRoot,
+  isMonthlyRecordInRoot,
   normalizeHistoryFilters,
   normalizeHistoryRoot,
   normalizeHistoryPath,
@@ -197,10 +197,6 @@ function selectFilesForRange(files: TFile[], mode: HistoryRangeMode, anchor: Dat
   return files.filter((file) => periodMatchesRange(parseRecordPeriod(file.path), mode, anchor));
 }
 
-function countUnknownFiles(files: TFile[]): number {
-  return files.filter((file) => parseRecordPeriod(file.path).kind === "unknown").length;
-}
-
 function pickRovingDate(
   cells: readonly ActivityCell[],
   selectedKey: string | null,
@@ -278,7 +274,6 @@ export class ReviewView extends ItemView {
   private currentEntries: ParsedHistoryFile[] = [];
   private model: RecordTimelineModel | null = null;
   private rootMarkdownCount = 0;
-  private rootUnknownOrCopyFileCount = 0;
   private readFailureCount = 0;
   private loadError: string | null = null;
 
@@ -393,7 +388,6 @@ export class ReviewView extends ItemView {
     this.pendingVaultRefresh = false;
     this.dirtyPaths.clear();
     this.rootMarkdownCount = 0;
-    this.rootUnknownOrCopyFileCount = 0;
     this.currentEntries = [];
     this.model = null;
     this.cache.clear();
@@ -448,7 +442,7 @@ export class ReviewView extends ItemView {
     } catch {
       return;
     }
-    if (!isMarkdownInRecordRoot(path, root)) return;
+    if (!isMonthlyRecordInRoot(path, root)) return;
     this.dirtyPaths.add(normalizeHistoryPath(path));
     if (this.eventTimer !== null) window.clearTimeout(this.eventTimer);
     this.eventTimer = window.setTimeout(() => {
@@ -473,7 +467,7 @@ export class ReviewView extends ItemView {
     if (!root) return [];
     return this.app.vault
       .getMarkdownFiles()
-      .filter((file) => isMarkdownInRecordRoot(file.path, root))
+      .filter((file) => isMonthlyRecordInRoot(file.path, root))
       .sort((a, b) => a.path.localeCompare(b.path));
   }
 
@@ -559,39 +553,35 @@ export class ReviewView extends ItemView {
       const settings = this.host.getSettings();
       const allFiles = this.listRootFiles(settings);
       this.rootMarkdownCount = allFiles.length;
-      this.rootUnknownOrCopyFileCount = countUnknownFiles(allFiles);
       this.pruneCache(new Set(allFiles.map((file) => normalizeHistoryPath(file.path))));
 
       const today = new Date();
       const currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
       let anchor = currentMonth;
       let entries: ParsedHistoryFile[] = [];
-      let failures = new Set<string>();
+      const failures = new Set<string>();
 
       if (allFiles.length > 0) {
         const currentFiles = selectFilesForRange(allFiles, "month", currentMonth);
-        const currentEntries = await this.readEntries(currentFiles, failures);
+        entries = await this.readEntries(currentFiles, failures);
         if (!this.isOpen || version !== this.loadVersion) return;
-        const hasCurrentDayRecords = currentEntries.some(
+        const hasCurrentMonthRecords = entries.some(
           (entry) =>
-            entry.period.kind === "day" &&
+            entry.period.kind === "month" &&
             !entry.period.isConflictCopy &&
             entry.recordCount > 0
         );
 
-        if (!hasCurrentDayRecords) {
-          const cutoff = addLocalDays(
-            new Date(today.getFullYear(), today.getMonth(), today.getDate()),
-            1
-          );
-          const dayFiles = allFiles
+        if (!hasCurrentMonthRecords) {
+          const monthFiles = allFiles
             .filter((file) => {
               const period = parseRecordPeriod(file.path);
               return (
-                period.kind === "day" &&
+                period.kind === "month" &&
+                period.dateKnown &&
                 !period.isConflictCopy &&
                 period.start !== null &&
-                period.start.getTime() < cutoff.getTime()
+                period.start.getTime() < currentMonth.getTime()
               );
             })
             .sort((a, b) => {
@@ -599,31 +589,19 @@ export class ReviewView extends ItemView {
               const bStart = parseRecordPeriod(b.path).start?.getTime() ?? 0;
               return bStart - aStart || a.path.localeCompare(b.path);
             });
-          const scanFailures = new Set<string>();
-          for (const file of dayFiles) {
-            const [entry] = await this.readEntries([file], scanFailures);
+          for (const file of monthFiles) {
+            const [entry] = await this.readEntries([file], failures);
             if (!this.isOpen || version !== this.loadVersion) return;
             if (entry && entry.recordCount > 0 && entry.period.start) {
               anchor = new Date(entry.period.start.getFullYear(), entry.period.start.getMonth(), 1);
+              entries = [entry];
               break;
             }
           }
         }
-
-        this.anchor = anchor;
-        this.anchors.set("month", anchor);
-        if (anchor.getTime() === currentMonth.getTime()) {
-          entries = currentEntries;
-        } else {
-          failures = new Set<string>();
-          const selected = selectFilesForRange(allFiles, "month", anchor);
-          entries = await this.readEntries(selected, failures);
-          if (!this.isOpen || version !== this.loadVersion) return;
-        }
-      } else {
-        this.anchor = anchor;
-        this.anchors.set("month", anchor);
       }
+      this.anchor = anchor;
+      this.anchors.set("month", anchor);
 
       this.currentEntries = entries;
       this.readFailureCount = failures.size;
@@ -672,7 +650,6 @@ export class ReviewView extends ItemView {
       const settings = this.host.getSettings();
       const allFiles = this.listRootFiles(settings);
       this.rootMarkdownCount = allFiles.length;
-      this.rootUnknownOrCopyFileCount = countUnknownFiles(allFiles);
       this.pruneCache(new Set(allFiles.map((file) => normalizeHistoryPath(file.path))));
       const selected = selectFilesForRange(allFiles, this.mode, this.anchor);
       entries = await this.readEntries(selected, failures);
@@ -1118,7 +1095,7 @@ export class ReviewView extends ItemView {
     heading.createEl("h1", { cls: "ncl-review-title", text: "回顾" });
     heading.createEl("p", {
       cls: "ncl-review-subtitle",
-      text: "从周期笔记里，看见自己的学习轨迹。"
+      text: "从月度记录里，看见自己的学习轨迹。"
     });
     const actions = header.createDiv({ cls: "ncl-review-actions" });
     createActionButton(actions, {
@@ -1335,28 +1312,8 @@ export class ReviewView extends ItemView {
     if (mode === "all") {
       card.createDiv({
         cls: "ncl-activity-all-note",
-        text: `全部时间 · 共 ${model.scopeCount} 条记录（含 ${model.scopeUnknownOrCopyRecordCount} 条日期未识别/副本）；切换到周 / 月 / 年查看活跃记录`
+        text: `全部时间 · 共 ${model.scopeCount} 条记录；切换到周 / 月 / 年查看活跃记录`
       });
-      return;
-    }
-
-    const templateOnly =
-      model.activityTotals.total === 0 &&
-      model.hasNonDayRecordFiles &&
-      model.scopeDayRecordCount === 0;
-    if (templateOnly) {
-      const notice = card.createDiv({ cls: "ncl-activity-notice", attr: { role: "note" } });
-      const icon = notice.createDiv({ cls: "ncl-notice-icon", attr: { "aria-hidden": "true" } });
-      setIcon(icon, "info");
-      const copy = notice.createDiv({ cls: "ncl-notice-copy" });
-      copy.createEl("p", {
-        text: "当前记录模板不按天拆分，活跃图无法按天统计；下方时间线仍会显示这些记录。"
-      });
-      copy.createDiv({
-        cls: "ncl-notice-sub",
-        text: `当前范围有 ${model.scopeNonDayRecordCount} 条周期记录，已计入概览与时间线。`
-      });
-      this.buildUnknownHint(card);
       return;
     }
 
@@ -1369,7 +1326,7 @@ export class ReviewView extends ItemView {
     }
 
     if (mode === "year" && model.activityTotals.total === 0 && model.scopeDayRecordCount === 0) {
-      card.createDiv({ cls: "ncl-activity-empty-note", text: "今年还没有按日记录" });
+      card.createDiv({ cls: "ncl-activity-empty-note", text: "今年还没有记录" });
     }
 
     const footer = card.createDiv({ cls: "ncl-activity-footer" });
@@ -1377,36 +1334,18 @@ export class ReviewView extends ItemView {
     const activeDays = model.activityTotals.activeDays;
     let footnote: string;
     if (mode === "week") {
-      footnote = `本周 ${total} 条记录 · ${activeDays} 天有记录 · 仅统计按日记录`;
+      footnote = `本周 ${total} 条记录 · ${activeDays} 天有记录 · 按每日标题统计`;
     } else if (mode === "month") {
-      footnote = `本月 ${total} 条记录 · ${activeDays} 天有记录 · 仅统计按日记录`;
+      footnote = `本月 ${total} 条记录 · ${activeDays} 天有记录 · 按每日标题统计`;
     } else {
-      footnote = `${this.anchor.getFullYear()} 年 · ${total} 条记录 · ${activeDays} 天有记录 · 仅统计按日记录`;
+      footnote = `${this.anchor.getFullYear()} 年 · ${total} 条记录 · ${activeDays} 天有记录 · 按每日标题统计`;
     }
-    if (model.hasNonDayRecordFiles) footnote += " · 活跃图仅计按日记录";
     footer.createSpan({
       cls: "ncl-activity-footnote",
       text: footnote,
-      attr: { title: "活跃记录仅按日粒度记录笔记（YYYY-MM-DD）统计；周期文件、日期未识别文件与冲突副本不计入日格。" }
+      attr: { title: "活跃记录按月记内每日标题（YYYY-MM-DD）归属日期统计；标题之前或不属于当月的内容不计入日格。" }
     });
     this.buildLegend(footer);
-
-    this.buildUnknownHint(card);
-  }
-
-  private buildUnknownHint(card: HTMLElement): void {
-    if (this.rootUnknownOrCopyFileCount <= 0) return;
-    const hint = card.createDiv({ cls: "ncl-activity-unknown-hint" });
-    hint.createSpan({
-      text: `另有 ${this.rootUnknownOrCopyFileCount} 篇记录笔记日期未识别，仅在「全部」中显示`,
-      attr: { title: "包含日期未识别的记录笔记与冲突副本" }
-    });
-    createActionButton(hint, {
-      cls: "ncl-link-inline",
-      text: "查看全部",
-      focusKey: "unknown-hint-all",
-      onClick: () => this.switchMode("all")
-    });
   }
 
   private buildLegend(parent: HTMLElement): void {
@@ -1590,7 +1529,7 @@ export class ReviewView extends ItemView {
         head.createSpan({
           cls: "ncl-activity-mini-count",
           text: `${month.total} 条`,
-          attr: { title: `${month.label}共 ${month.total} 条按日记录` }
+          attr: { title: `${month.label}共 ${month.total} 条记录` }
         });
       }
       const weekdays = mini.createDiv({
@@ -2208,7 +2147,7 @@ export class ReviewView extends ItemView {
       badges.createSpan({
         cls: "ncl-badge ncl-badge-merged",
         text: "合并",
-        attr: { title: "由合并命令生成的记录（合并行计 1 条）" }
+        attr: { title: "旧版合并格式的记录（合并行计 1 条）" }
       });
     }
 

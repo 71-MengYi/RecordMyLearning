@@ -1,8 +1,6 @@
 export interface LedgerSettings {
   /** Vault-relative folder that receives periodic record notes. */
   destinationRoot: string;
-  /** moment.js format template, resolved to a vault-relative path without `.md`. */
-  pathTemplate: string;
   /** Automatic commit interval in hours. `null` disables automatic commits. */
   autoCommitHours: number | null;
   /** Vault-relative folder prefixes that are never tracked. */
@@ -28,7 +26,6 @@ export interface RecordStyleOptions {
 
 export const DEFAULT_SETTINGS: LedgerSettings = {
   destinationRoot: "变更记录",
-  pathTemplate: "YYYY/YYYY-MM/YYYY-MM-DD",
   autoCommitHours: null,
   excludedFolders: [],
   showWordCount: true,
@@ -100,7 +97,6 @@ export function normalizeSettings(raw: unknown): LedgerSettings {
       : DEFAULT_SETTINGS.aiTimeoutSec;
   return {
     destinationRoot: asString(value.destinationRoot, DEFAULT_SETTINGS.destinationRoot).trim(),
-    pathTemplate: asString(value.pathTemplate, DEFAULT_SETTINGS.pathTemplate).trim(),
     autoCommitHours: validHours,
     excludedFolders: normalizeExcludedFolders(value.excludedFolders),
     showWordCount: asBoolean(value.showWordCount, DEFAULT_SETTINGS.showWordCount),

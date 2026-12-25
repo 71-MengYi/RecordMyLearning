@@ -1,6 +1,9 @@
 import { formatTime } from "./time";
 import type { LedgerSettings } from "../settings-model";
 
+/** Fixed monthly note template: `${destinationRoot}/YYYY-MM.md`. */
+export const MONTHLY_PERIOD_TEMPLATE = "YYYY-MM";
+
 export interface ResolvedTarget {
   ok: true;
   /** Vault-relative path including `.md`. */
@@ -28,20 +31,13 @@ export function normalizeVaultPath(input: string): string {
     .replace(/^\/+|\/+$/g, "");
 }
 
-export function normalizeRelativeTemplate(template: string): string {
-  let result = normalizeVaultPath(template);
-  result = result.replace(/\.md$/i, "");
-  result = result.replace(/\/+$/g, "");
-  return result;
-}
-
 function validatePathShape(path: string, label: string): string | null {
   if (!path) return `${label}不能为空。`;
   if (path.startsWith("/") || /^[a-zA-Z]:/.test(path)) {
     return `${label}必须是仓库内的相对路径，不能以 / 或盘符开头。`;
   }
   if (ILLEGAL_PATH_CHARS.test(path)) {
-    return `${label}包含文件名不支持的字符（< > : " | ? * 或控制字符）；为保证多端同步，请避免在文件名模板中使用冒号等符号。`;
+    return `${label}包含文件名不支持的字符（< > : " | ? * 或控制字符）；为保证多端同步，请避免在路径中使用冒号等符号。`;
   }
   const segments = path.split("/");
   for (const segment of segments) {
@@ -65,91 +61,20 @@ export function validateDestinationRoot(root: string): string | null {
   return validatePathShape(normalized, "记录根目录");
 }
 
-export function validatePathTemplate(template: string): string | null {
-  const normalized = normalizeRelativeTemplate(template);
-  if (!normalized) return "周期笔记路径模板不能为空。";
-  let insideLiteral = false;
-  for (const char of normalized) {
-    if (char === "[") {
-      if (insideLiteral) return "周期笔记路径模板的方括号不能嵌套，请检查字面量写法。";
-      insideLiteral = true;
-    } else if (char === "]") {
-      if (!insideLiteral) return "周期笔记路径模板存在多余的右方括号 ]，字面量请写成 [文本]。";
-      insideLiteral = false;
-    }
-  }
-  if (insideLiteral) {
-    return "周期笔记路径模板存在未闭合的左方括号 [，字面量请写成 [文本]。";
-  }
-  const now = Date.now();
-  // Validate against several dates so week-year, quarter and leap-day tokens
-  // are exercised as well.
-  const samples = [now, now + 86_400_000, Date.UTC(2024, 1, 29), Date.UTC(2026, 11, 31)];
-  for (const stamp of samples) {
-    let rendered: string;
-    try {
-      rendered = normalizeRelativeTemplate(formatTime(stamp, normalized));
-    } catch {
-      return "周期笔记路径模板无法被解析，请检查方括号和格式 token。";
-    }
-    const shapeError = validatePathShape(rendered, "格式化后的记录路径");
-    if (shapeError) return shapeError;
-  }
-  return null;
-}
-
 export function resolvePeriodicPath(
-  settings: Pick<LedgerSettings, "destinationRoot" | "pathTemplate">,
+  settings: Pick<LedgerSettings, "destinationRoot">,
   timestamp: number
 ): TargetResolution {
   const root = normalizeVaultPath(settings.destinationRoot);
   const rootError = validateDestinationRoot(root);
   if (rootError) return { ok: false, error: rootError };
-  const template = normalizeRelativeTemplate(settings.pathTemplate);
-  if (!template) return { ok: false, error: "周期笔记路径模板不能为空。" };
-  const templateError = validatePathTemplate(template);
-  if (templateError) return { ok: false, error: templateError };
-  let rendered: string;
-  try {
-    rendered = normalizeRelativeTemplate(formatTime(timestamp, template));
-  } catch {
-    return { ok: false, error: "周期笔记路径模板无法被解析，请检查格式 token。" };
-  }
-  const shapeError = validatePathShape(rendered, "格式化后的记录路径");
-  if (shapeError) return { ok: false, error: shapeError };
-  const relativeLabel = rendered;
-  const path = `${root}/${rendered}.md`;
-  const fullError = validatePathShape(root, "记录根目录");
-  if (fullError) return { ok: false, error: fullError };
-  const segments = path.split("/");
-  const basename = segments[segments.length - 1]?.replace(/\.md$/i, "") ?? "";
-  if (!basename) return { ok: false, error: "无法从模板解析出有效的笔记名。" };
-  return { ok: true, path, relativeLabel, basename };
-}
-
-export interface TemplatePreviewRow {
-  label: string;
-  timestamp: number;
-  path?: string;
-  error?: string;
-}
-
-export function templatePreview(
-  settings: Pick<LedgerSettings, "destinationRoot" | "pathTemplate">,
-  now: number,
-  dayMs = 86_400_000
-): TemplatePreviewRow[] {
-  const samples: Array<[string, number]> = [
-    ["现在", now],
-    ["1 天后", now + dayMs],
-    ["32 天后", now + 32 * dayMs]
-  ];
-  return samples.map(([label, timestamp]) => {
-    const resolved = resolvePeriodicPath(settings, timestamp);
-    return resolved.ok
-      ? { label, timestamp, path: resolved.path }
-      : { label, timestamp, error: resolved.error };
-  });
+  const monthKey = formatTime(timestamp, MONTHLY_PERIOD_TEMPLATE);
+  return {
+    ok: true,
+    path: `${root}/${monthKey}.md`,
+    relativeLabel: monthKey,
+    basename: monthKey
+  };
 }
 
 export function displayNameFromPath(path: string): string {

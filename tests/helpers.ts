@@ -24,6 +24,8 @@ export class MemoryFileSystem {
   failNextCreate: Error | null = null;
   failNextRemove: Error | null = null;
   readonly appendCalls: Array<{ path: string; data: string }> = [];
+  readonly createCalls: Array<{ path: string; data: string }> = [];
+  readonly modifyCalls: Array<{ path: string; data: string }> = [];
   onBeforeModify: ((path: string) => void) | null = null;
   onAfterModify: ((path: string) => void) | null = null;
   onBeforeCreate: ((path: string) => void) | null = null;
@@ -121,6 +123,7 @@ export class MemoryFileSystem {
       }
       if (this.files.has(path)) throw new Error("File already exists.");
       this.writeRaw(path, data);
+      this.createCalls.push({ path, data });
       this.onAfterCreate?.(path);
     },
     modify: async (path: string, data: string) => {
@@ -132,6 +135,7 @@ export class MemoryFileSystem {
       }
       if (!this.files.has(path)) throw new Error(`ENOENT: ${path}`);
       this.files.set(path, data);
+      this.modifyCalls.push({ path, data });
       this.onAfterModify?.(path);
     },
     append: async (path: string, data: string) => {

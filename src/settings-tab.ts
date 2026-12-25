@@ -8,12 +8,11 @@ import {
   type TextComponent
 } from "obsidian";
 import { buildChatCompletionsUrl, isLoopbackEndpoint } from "./core/ai";
+import { dayHeadingLine, formatDayKey } from "./core/monthly-note";
 import {
   formatAutoSchedule,
   resolvePeriodicPath,
-  templatePreview,
-  validateDestinationRoot,
-  validatePathTemplate
+  validateDestinationRoot
 } from "./core/paths";
 import { computePercentages, renderRatioBar } from "./core/render";
 import { formatTime } from "./core/time";
@@ -25,15 +24,6 @@ import {
   parseAutoCommitHours,
   parseExcludedFoldersText
 } from "./settings-model";
-
-const TEMPLATE_PRESETS: Array<{ label: string; template: string }> = [
-  { label: "按日 · 年/月/日", template: "YYYY/YYYY-MM/YYYY-MM-DD" },
-  { label: "按日 · 平铺", template: "YYYY-MM-DD" },
-  { label: "按 ISO 周", template: "GGGG/[W]WW" },
-  { label: "按月", template: "YYYY/YYYY-MM" },
-  { label: "按季", template: "YYYY/[Q]Q" },
-  { label: "按年", template: "YYYY" }
-];
 
 const AI_PRESETS: Array<{ label: string; baseUrl: string; model: string }> = [
   { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -404,7 +394,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     header.createEl("h2", { text: this.plugin.manifest.name });
     header.createEl("p", {
       cls: "ncl-settings-tagline",
-      text: "把每次笔记改动，安静地记成一行：先暂存在本机，记录后追加到周期笔记。"
+      text: "把每次笔记改动，安静地记成一行：先暂存在本机，记录后归入当月月记的当天标题下。"
     });
   }
 
@@ -449,12 +439,12 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       text: "确认记录位置"
     });
     const step1Desc = step1Body.createEl("p", { cls: "ncl-onboarding-step-desc" });
-    step1Desc.appendText("默认会按当前模板写入 ");
+    step1Desc.appendText("默认写入按提交日期确定的月度笔记 ");
     step1Desc.createEl("code", {
       cls: "ncl-onboarding-path",
       text: target.ok ? target.path : "（当前路径无效，请在下方修正）"
     });
-    step1Desc.appendText("；想换目录或周期规则，可在下方「记录位置与周期笔记」修改。");
+    step1Desc.appendText("（每月固定一篇 YYYY-MM.md）。想更换记录目录，可在下方「记录位置与周期笔记」修改；每日标题与同日自动归并规则固定。");
 
     const step2 = steps.createEl("li", { cls: "ncl-onboarding-step" });
     step2.createSpan({ cls: "ncl-onboarding-step-num", text: "2" });
@@ -477,7 +467,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     });
     step3Body.createEl("p", {
       cls: "ncl-onboarding-step-desc",
-      text: "确认预览后点击记录全部，插件会把变更以一行一条纯 Markdown 追加到周期笔记，然后清空已提交的待记录。自动记录与 AI 都是可选项，按需开启即可。"
+      text: "确认预览后点击记录全部，插件会把变更以一行一条纯 Markdown 归到当月月记当天的 ## YYYY-MM-DD 标题下，然后清空已提交的待记录。自动记录与 AI 都是可选项，按需开启即可。"
     });
 
     if (this.onboardingError) {
@@ -593,7 +583,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
         cls: "ncl-status-card-metric-hint",
         text: hasConflict
           ? "存在待处理的记录冲突；待记录仍保留在本机，处理后才能继续记录。"
-          : "已暂存在本机隐藏目录，记录后才会追加到周期笔记。"
+          : "已暂存在本机隐藏目录，记录后才会写入当月月记的当天标题下。"
       });
     } else {
       pendingMetric.createDiv({ cls: "ncl-status-card-metric-value", text: "没有待记录变更" });
@@ -607,12 +597,12 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     const targetLabel = targetMetric.createDiv({ cls: "ncl-status-card-metric-label" });
     const targetIcon = targetLabel.createSpan({ cls: "ncl-status-card-metric-icon" });
     setIcon(targetIcon, "file-text");
-    targetLabel.createSpan({ text: "将写入的周期笔记" });
+    targetLabel.createSpan({ text: "将写入的月度笔记" });
     if (target.ok) {
       targetMetric.createEl("code", { cls: "ncl-status-card-path", text: target.path });
       targetMetric.createDiv({
         cls: "ncl-status-card-metric-hint",
-        text: "按提交时刻解析，现在会写入这篇笔记；目录与笔记会按需自动创建。"
+        text: "按提交时刻解析：写入当月的 YYYY-MM.md，并归到当天的 ## YYYY-MM-DD 标题下；目录与笔记会按需自动创建。"
       });
     } else {
       targetMetric.createDiv({
@@ -634,7 +624,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       autoMetric.createDiv({ cls: "ncl-status-card-metric-value", text: "已关闭" });
       autoMetric.createDiv({
         cls: "ncl-status-card-metric-hint",
-        text: "只在手动点击「记录全部」时写入周期笔记。"
+        text: "只在手动点击「记录全部」时写入月度笔记。"
       });
     } else {
       autoMetric.createDiv({
@@ -653,7 +643,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       } else {
         autoMetric.createDiv({
           cls: "ncl-status-card-metric-hint",
-          text: "正在等待排程；到点后会自动写入当时的周期笔记。"
+          text: "正在等待排程；到点后会自动写入当月的月度笔记。"
         });
       }
     }
@@ -707,65 +697,88 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("记录位置与周期笔记").setHeading();
     containerEl.createEl("p", {
       cls: "ncl-settings-section-lead",
-      text: "先确认记录放在哪里：所有周期笔记都保存在仓库内的记录根目录，按下面的模板和提交时刻生成文件名。"
+      text: "记录格式固定为月度日标题，不再支持自定义路径模板：每月一篇 YYYY-MM.md，直接放在记录根目录下；月记内每天一个二级标题 ## YYYY-MM-DD，同一天的多次记录会自动追加到当天标题下，每条记录仍保持独立一行。"
     });
     const settings = this.plugin.settings;
-    const chips: HTMLButtonElement[] = [];
-    let templateComponent: TextComponent | null = null;
     let rootInput: HTMLInputElement | null = null;
-    let templateInput: HTMLInputElement | null = null;
     let errorEl: HTMLElement | null = null;
     let previewEl: HTMLElement | null = null;
 
     const updatePreview = (): void => {
       try {
         const rootError = validateDestinationRoot(settings.destinationRoot);
-        const templateError = validatePathTemplate(settings.pathTemplate);
-        const error = rootError ?? templateError;
-        this.setFieldError(errorEl, error ?? "");
+        const error = rootError ?? "";
+        this.setFieldError(errorEl, error);
         if (rootInput) {
           rootInput.classList.toggle("is-invalid", Boolean(rootError));
           rootInput.setAttribute("aria-invalid", rootError ? "true" : "false");
-        }
-        if (templateInput) {
-          templateInput.classList.toggle("is-invalid", Boolean(templateError));
-          templateInput.setAttribute("aria-invalid", templateError ? "true" : "false");
         }
         if (previewEl) {
           previewEl.empty();
           previewEl.toggleClass("is-error", Boolean(error));
           previewEl.createDiv({
             cls: "ncl-settings-path-preview-title",
-            text: error ? "路径预览（当前配置无效）" : "将写入的周期笔记（示例）"
+            text: error ? "路径预览（当前配置无效）" : "固定月记预览（示例数据）"
           });
           if (error) {
             previewEl.createDiv({
               cls: "ncl-settings-path-preview-empty",
-              text: "修正上方字段后，这里会立即显示将要写入的笔记路径。"
+              text: "修正上方记录根目录后，这里会立即显示将要写入的月记路径与标题示例。"
             });
           } else {
-            for (const row of templatePreview(settings, Date.now())) {
+            const now = new Date();
+            const currentTs = now.getTime();
+            const nextMonthTs = new Date(
+              now.getFullYear(),
+              now.getMonth() + 1,
+              15,
+              12,
+              0,
+              0
+            ).getTime();
+            const current = resolvePeriodicPath(
+              { destinationRoot: settings.destinationRoot },
+              currentTs
+            );
+            const next = resolvePeriodicPath(
+              { destinationRoot: settings.destinationRoot },
+              nextMonthTs
+            );
+            const rows: Array<{ label: string; value: string }> = [
+              {
+                label: "本月月记",
+                value: current.ok ? current.path : `无效：${current.error}`
+              },
+              {
+                label: "下月月记",
+                value: next.ok ? next.path : `无效：${next.error}`
+              },
+              {
+                label: "每日标题示例",
+                value: dayHeadingLine(formatDayKey(currentTs))
+              },
+              {
+                label: "同日再次记录",
+                value: "追加到当天标题下，每条记录独立一行"
+              }
+            ];
+            for (const row of rows) {
               const rowEl = previewEl.createDiv({ cls: "ncl-settings-path-row" });
               rowEl.createSpan({ cls: "ncl-settings-path-label", text: row.label });
               rowEl.createEl("code", {
                 cls: "ncl-settings-path-code",
-                text: row.error ? `无效：${row.error}` : row.path ?? ""
+                text: row.value
               });
             }
             previewEl.createDiv({
               cls: "ncl-settings-path-note",
-              text: "目录与笔记按需自动创建；已存在的目标笔记只在末尾追加新行，不改写原有内容。"
+              text: "以上为按当前日期计算的示例数据，并非已提交记录。目录与月记按需自动创建；已存在的月记只在当天标题下追加或插入新记录行，不改写既有标题与手写内容。"
             });
           }
         }
-        for (const chip of chips) {
-          const active = chip.dataset.template === settings.pathTemplate;
-          chip.classList.toggle("is-active", active);
-          chip.setAttribute("aria-pressed", active ? "true" : "false");
-        }
       } catch (error) {
         this.reportRenderFailure("路径预览", error);
-        this.setFieldError(errorEl, "路径预览暂时无法更新；上方路径配置仍可编辑。");
+        this.setFieldError(errorEl, "路径预览暂时无法更新；上方记录根目录仍可编辑。");
       }
       this.safeRender("当前状态", () => this.renderOverview());
       this.safeRender("首次引导", () => this.renderOnboarding());
@@ -773,7 +786,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("记录根目录")
-      .setDesc("周期记录笔记保存在这个仓库内目录；该目录会自动排除，不会记录它自己的改动。")
+      .setDesc("月度记录笔记保存在这个仓库内目录，每月固定一篇 YYYY-MM.md；该目录会自动排除，不会记录它自己的改动。")
       .setClass("ncl-settings-row ncl-settings-row--wide")
       .addText((text) => {
         rootInput = text.inputEl;
@@ -785,59 +798,13 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
             updatePreview();
             this.scheduleSave();
           });
+        // Obsidian's addClass(...names) passes each argument as one
+        // DOMTokenList token; pass one class per argument (never a
+        // space-separated string) so the settings page cannot throw.
         text.inputEl.addClass("ncl-settings-input");
         text.inputEl.setAttribute("aria-label", "记录根目录");
         text.inputEl.spellcheck = false;
       });
-
-    new Setting(containerEl)
-      .setName("周期笔记路径模板")
-      .setDesc(
-        "在根目录下按提交时刻生成相对路径，扩展名 .md 会自动补上。常用写法可直接选下方规则；字面量放进方括号，例如 GGGG-[W]WW。"
-      )
-      .setClass("ncl-settings-row ncl-settings-row--wide")
-      .addText((text) => {
-        templateComponent = text;
-        templateInput = text.inputEl;
-        text
-          .setPlaceholder("YYYY/YYYY-MM/YYYY-MM-DD")
-          .setValue(settings.pathTemplate)
-          .onChange((value) => {
-            settings.pathTemplate = value;
-            updatePreview();
-            this.scheduleSave();
-          });
-        // Obsidian's addClass(...names) passes each argument as one
-        // DOMTokenList token; a single string with spaces throws. Use native
-        // classList.add or separate arguments instead.
-        text.inputEl.addClass("ncl-settings-input", "ncl-settings-input--mono");
-        text.inputEl.setAttribute("aria-label", "周期笔记路径模板");
-        text.inputEl.spellcheck = false;
-      });
-
-    const presetRow = containerEl.createDiv({
-      cls: "ncl-settings-chips",
-      attr: { role: "group", "aria-label": "周期笔记常用规则" }
-    });
-    presetRow.createSpan({ cls: "ncl-settings-chips-label", text: "常用规则" });
-    for (const preset of TEMPLATE_PRESETS) {
-      const chip = presetRow.createEl("button", {
-        cls: "ncl-settings-chip",
-        text: preset.label,
-        attr: {
-          type: "button",
-          "data-template": preset.template,
-          "aria-pressed": "false"
-        }
-      });
-      chip.addEventListener("click", () => {
-        settings.pathTemplate = preset.template;
-        templateComponent?.setValue(preset.template);
-        updatePreview();
-        void this.flushSave();
-      });
-      chips.push(chip);
-    }
 
     errorEl = containerEl.createDiv({
       cls: "ncl-settings-field-error",
@@ -846,11 +813,29 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     previewEl = containerEl.createDiv({ cls: "ncl-settings-path-preview" });
     updatePreview();
 
+    const rulesEl = containerEl.createDiv({
+      cls: "ncl-settings-help ncl-settings-monthly-rules"
+    });
+    rulesEl.createDiv({ text: "固定月记规则：" });
+    const ruleList = rulesEl.createEl("ul");
+    ruleList.createEl("li", {
+      text: "每月一篇：文件固定为记录根目录下的 YYYY-MM.md，例如「变更记录/2026-12.md」，不能再自定义路径模板。"
+    });
+    ruleList.createEl("li", {
+      text: "每日标题：月记内每天一个二级标题 ## YYYY-MM-DD（按提交时的本地日期）；标题下空一行后是该日的记录行。"
+    });
+    ruleList.createEl("li", {
+      text: "同日自动归并：同一天多次记录会追加到同一个日期标题下，每条记录仍占独立一行，不折叠摘要、不做旧式合并行。"
+    });
+    ruleList.createEl("li", {
+      text: "旧版文件：旧版按日、周、月、季度、年或自定义模板生成的记录文件不再读取，也不会自动删除；如不需要可自行清理。"
+    });
+
     const advanced = containerEl.createEl("details", { cls: "ncl-settings-advanced" });
     const summary = advanced.createEl("summary", { cls: "ncl-settings-advanced-summary" });
     const chevron = summary.createSpan({ cls: "ncl-settings-chevron" });
     setIcon(chevron, "chevron-right");
-    summary.createSpan({ text: "高级：排除目录与模板写法说明" });
+    summary.createSpan({ text: "高级：排除目录" });
     const advancedBody = advanced.createDiv({ cls: "ncl-settings-advanced-body" });
 
     new Setting(advancedBody)
@@ -859,7 +844,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       .setClass("ncl-settings-row ncl-settings-row--wide ncl-settings-row--textarea")
       .addTextArea((text) => {
         text
-          .setPlaceholder("模板\n归档/草稿")
+          .setPlaceholder("归档/草稿")
           .setValue(settings.excludedFolders.join("\n"))
           .onChange((value) => {
             settings.excludedFolders = parseExcludedFoldersText(value);
@@ -872,7 +857,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
 
     advancedBody.createEl("p", {
       cls: "ncl-settings-help",
-      text: "模板常用 token：YYYY / YY（年）、MM / M（月）、DD / D（日）、W / WW（ISO 周）、GGGG（ISO 周年）、Q（季度）、HH / mm（时 / 分）、dddd（星期）。普通英文与符号请放进方括号作为字面量，例如 GGGG-[W]WW 会得到 2026-W52；为保证多端同步兼容，路径中不要使用冒号等非法文件名字符。更完整的说明见使用手册（docs/guide.md）。"
+      text: "排除目录只影响哪些笔记不跟踪改动，与月记格式无关。旧版按日、周、月、季度、年或自定义模板生成的记录文件不再读取、不会迁移，也不会自动删除，可自行清理；新记录始终写入固定月记的每日标题下。"
     });
   }
 
@@ -940,7 +925,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     const body = el.createSpan({ cls: "ncl-settings-auto-info-text" });
     if (!info.enabled) {
       el.removeClass("is-enabled");
-      body.setText("自动记录已关闭：只在手动点击「记录全部」时写入周期笔记。");
+      body.setText("自动记录已关闭：只在手动点击「记录全部」时写入月度笔记。");
       return;
     }
     el.addClass("is-enabled");
@@ -961,7 +946,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("什么时候记录").setHeading();
     containerEl.createEl("p", {
       cls: "ncl-settings-section-lead",
-      text: "可以随时手动记录；也可以设定间隔，到点自动把待记录变更写入当时的周期笔记。自动记录默认关闭。"
+      text: "可以随时手动记录；也可以设定间隔，到点自动把待记录变更写入当月的月度笔记（当天标题下）。自动记录默认关闭。"
     });
     const settings = this.plugin.settings;
 
@@ -1214,7 +1199,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
 
     host.createDiv({
       cls: "ncl-settings-preview-foot",
-      text: "每条记录只占一行纯 Markdown，提交时追加到周期笔记末尾；配色约定：🟨 改写、🟩 新增、🟥 删除，三段合计 100.0%。"
+      text: "每条记录只占一行纯 Markdown，提交时归入当月月记当天的 ## YYYY-MM-DD 标题下；配色约定：🟨 改写、🟩 新增、🟥 删除，三段合计 100.0%。"
     });
   }
 
@@ -1222,7 +1207,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("记录成什么样").setHeading();
     containerEl.createEl("p", {
       cls: "ncl-settings-section-lead",
-      text: "记录仍是一行一条纯 Markdown，提交时只向周期笔记末尾追加新行；下面的开关会立即反映在预览里。"
+      text: "记录仍是一行一条纯 Markdown，提交时追加到当月月记当天标题下的新记录行；下面的开关会立即反映在预览里。"
     });
     this.stylePreviewEl = containerEl.createDiv({
       cls: "ncl-settings-style-preview",
@@ -1881,7 +1866,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("数据与多端同步").setHeading();
     containerEl.createEl("p", {
       cls: "ncl-settings-section-lead",
-      text: "待记录只保存在本机，记录后才会追加到周期笔记；周期笔记与设置可以随 Obsidian Sync 同步。"
+      text: "待记录只保存在本机，记录后才会归入当月月记的当天标题下；月度笔记与设置可以随 Obsidian Sync 同步。"
     });
 
     const card = containerEl.createDiv({ cls: "ncl-settings-data-card" });
@@ -1916,7 +1901,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     const sync = containerEl.createDiv({ cls: "ncl-settings-sync" });
     sync.createEl("p", {
       cls: "ncl-settings-sync-lead",
-      text: "官方 Obsidian Sync 可同步周期笔记与 data.json 中的设置（需开启社区插件同步）；待记录 diff 与 API Key 只留在各自设备。"
+      text: "官方 Obsidian Sync 可同步月度笔记与 data.json 中的设置（需开启社区插件同步）；待记录 diff 与 API Key 只留在各自设备。"
     });
     const details = sync.createEl("details", {
       cls: "ncl-settings-advanced ncl-settings-sync-details"
@@ -1945,7 +1930,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       "Markdown 笔记冲突由 Sync 按各设备设置自动合并，或生成 <原名>.sync-conflict-* 冲突文件；插件写入前会校验目标指纹，遇到冲突时保留待记录，并在你选择后另存为 *.冲突副本-* 副本。插件对这两类副本只读保留，不会自动删除或改写。"
     );
     addItem(
-      "单个同步文件受订阅档位限制：Standard 5 MB / Plus 200 MB。记录笔记接近上限时（约超过 4 MB）建议改用更细的周期模板（例如按月或按日），不要把全部记录堆在同一篇里。"
+      "单个同步文件受订阅档位限制：Standard 5 MB / Plus 200 MB。记录按月存放在 YYYY-MM.md；单月笔记接近上限时（约超过 4 MB）建议手动归档或整理已有记录，避免单个同步文件过大。"
     );
     addItem(
       "不要同时使用 Syncthing、OneDrive、iCloud、Git 等第三方同步工具同步同一仓库或插件目录，否则可能产生重复或损坏文件；如必须使用，请自行忽略 .obsidian/plugins/record-my-learning/local/。"
@@ -1959,7 +1944,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
   private renderFooter(containerEl: HTMLElement): void {
     containerEl.createEl("p", {
       cls: "ncl-settings-footer",
-      text: "快捷入口：左侧历史图标与状态栏可打开记录面板；命令面板提供「记录全部待记录变更到周期笔记」「仅记录当前笔记的变更」「合并当前记录文件记录」「处理周期记录笔记的同步冲突」「打开当前周期记录笔记」等命令。"
+      text: "快捷入口：左侧历史图标与状态栏可打开记录面板；命令面板提供「记录全部待记录变更到周期笔记」「仅记录当前笔记的变更」「处理周期记录笔记的同步冲突」「清空本地待记录变更（不可恢复）」「打开当前周期记录笔记」「打开记录面板」「打开回顾」等命令。"
     });
   }
 }

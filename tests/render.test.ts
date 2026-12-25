@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { diffStats } from "../src/core/diff";
+import { formatDateTime } from "../src/core/paths";
 import {
   applyCaptureToPending,
   buildCommitPlan,
@@ -325,10 +326,48 @@ describe("line markers and incremental target composition", () => {
   });
 
   it("composes a concise conflict copy with the original target reference", () => {
-    const copy = composeConflictCopyContent("变更记录/2026-12-25.md", 1_800_000_000_000, [line0, line1]);
+    const stamp = 1_800_000_000_000;
+    const copy = composeConflictCopyContent("变更记录/2026-12-25.md", stamp, [line0, line1]);
     expect(copy.startsWith("# Record My Learning · 冲突副本\n")).toBe(true);
     expect(copy).toContain("> 原目标：[[变更记录/2026-12-25|2026-12-25]] · 另存于 ");
     expect(copy).toContain(`${line0}\n${line1}\n`);
+    expect(copy.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(2);
+    // Three-argument legacy callers keep the old output without a day heading.
+    expect(copy).not.toContain("## ");
+    expect(copy).toBe(
+      [
+        "# Record My Learning · 冲突副本",
+        `> 原目标：[[变更记录/2026-12-25|2026-12-25]] · 另存于 ${formatDateTime(stamp)}`,
+        "",
+        line0,
+        line1,
+        ""
+      ].join("\n")
+    );
+  });
+
+  it("adds the day heading to conflict copies for monthly notes when dayKey is provided", () => {
+    const stamp = 1_800_000_000_000;
+    const copy = composeConflictCopyContent(
+      "变更记录/2026-12.md",
+      stamp,
+      [line0, line1],
+      "2026-12-25"
+    );
+    expect(copy.startsWith("# Record My Learning · 冲突副本\n")).toBe(true);
+    expect(copy).toContain("> 原目标：[[变更记录/2026-12|2026-12]] · 另存于 ");
+    expect(copy).toBe(
+      [
+        "# Record My Learning · 冲突副本",
+        `> 原目标：[[变更记录/2026-12|2026-12]] · 另存于 ${formatDateTime(stamp)}`,
+        "",
+        "## 2026-12-25",
+        "",
+        line0,
+        line1,
+        ""
+      ].join("\n")
+    );
     expect(copy.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(2);
   });
 });

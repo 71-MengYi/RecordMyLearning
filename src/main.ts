@@ -67,9 +67,8 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   private readonly captureHints = new Map<string, boolean>();
   private readonly viewActions = new WeakSet<MarkdownView>();
   private manualCommitInFlight = false;
-  private recordMergeInFlight = false;
   private layoutReadyHandled = false;
-  private persistedTargetConfig: { root: string; template: string } | null = null;
+  private persistedTargetConfig: { root: string } | null = null;
   private persistedSettings: LedgerSettings | null = null;
   private lastOperationResult: RecordPanelOperationResult | null = null;
 
@@ -95,10 +94,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     for (const warning of this.service.getWarnings()) {
       console.warn(`[record-my-learning] ${warning}`);
     }
-    this.persistedTargetConfig = {
-      root: this.settings.destinationRoot,
-      template: this.settings.pathTemplate
-    };
+    this.persistedTargetConfig = { root: this.settings.destinationRoot };
 
     // Both custom views depend on ready ledger/settings hosts. Views are
     // registered once; Obsidian owns their lifecycle and restores/moves leaves.
@@ -166,16 +162,9 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
     this.persistedSettings = cloneSettings(this.settings);
-    const nextConfig = {
-      root: this.settings.destinationRoot,
-      template: this.settings.pathTemplate
-    };
+    const nextConfig = { root: this.settings.destinationRoot };
     let targetChanged = false;
-    if (
-      this.persistedTargetConfig &&
-      (this.persistedTargetConfig.root !== nextConfig.root ||
-        this.persistedTargetConfig.template !== nextConfig.template)
-    ) {
+    if (this.persistedTargetConfig && this.persistedTargetConfig.root !== nextConfig.root) {
       // A destination change makes a conflict against the old target obsolete.
       this.service.clearConflict();
       targetChanged = true;
@@ -207,15 +196,8 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     applySettingsInPlace(this.settings, merged);
     this.persistedSettings = cloneSettings(remote);
     const localKeysPreserved = !settingsEqual(merged, remote);
-    const nextConfig = {
-      root: this.settings.destinationRoot,
-      template: this.settings.pathTemplate
-    };
-    if (
-      this.persistedTargetConfig &&
-      (this.persistedTargetConfig.root !== nextConfig.root ||
-        this.persistedTargetConfig.template !== nextConfig.template)
-    ) {
+    const nextConfig = { root: this.settings.destinationRoot };
+    if (this.persistedTargetConfig && this.persistedTargetConfig.root !== nextConfig.root) {
       this.service.clearConflict();
     }
     this.persistedTargetConfig = nextConfig;
@@ -332,7 +314,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
         enabled: false,
         hours: null,
         nextDue: null,
-        text: "自动记录已关闭（默认）。编辑时只会生成本地隐藏的待记录 diff；点击「记录」按钮或运行命令才会写入周期笔记并清空 diff。"
+        text: "自动记录已关闭（默认）。编辑时只会生成本地隐藏的待记录 diff；点击「记录」按钮或运行命令才会写入当月月记并清空 diff。"
       };
     }
     const nextDue = this.scheduler?.getNextDue() ?? null;
@@ -350,7 +332,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       enabled: true,
       hours,
       nextDue,
-      text: `每 ${prettyHours} 小时自动记录一次；下次约 ${formatDateTime(nextDue)}（${formatAutoSchedule(nextDue, now)}）。到点后直接把全部待记录 diff 写入当时的周期笔记并清空已提交 diff。`
+      text: `每 ${prettyHours} 小时自动记录一次；下次约 ${formatDateTime(nextDue)}（${formatAutoSchedule(nextDue, now)}）。到点后直接把全部待记录 diff 写入当月月记的当天标题下并清空已提交 diff。`
     };
   }
 
@@ -445,7 +427,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
 
   openConflictModal(): void {
     if (!this.getConflictInfo()) {
-      new Notice("当前没有待处理的周期记录笔记冲突。", 3000);
+      new Notice("当前没有待处理的月度记录笔记冲突。", 3000);
       return;
     }
     new ConflictModal(this.app, this).open();
@@ -860,13 +842,6 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       }
     });
     this.addCommand({
-      id: "merge-current-record-file",
-      name: "合并当前记录文件记录",
-      callback: () => {
-        void this.mergeCurrentRecordFile();
-      }
-    });
-    this.addCommand({
       id: "resolve-sync-conflict",
       name: "处理周期记录笔记的同步冲突",
       callback: () => this.openConflictModal()
@@ -965,7 +940,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     const snapshot = this.service.getStatusSnapshot();
     if (snapshot.pendingNotes > 0) {
       new Notice(
-        `${this.manifest.name}：有 ${snapshot.pendingNotes} 篇笔记的本地待记录变更（净变化约 ${snapshot.pendingCharacters} 字）。点击左侧历史图标、状态栏或运行「打开记录面板」命令即可查看并写入周期笔记。`,
+        `${this.manifest.name}：有 ${snapshot.pendingNotes} 篇笔记的本地待记录变更（净变化约 ${snapshot.pendingCharacters} 字）。点击左侧历史图标、状态栏或运行「打开记录面板」命令即可查看并写入当月月记。`,
         7000
       );
     }
@@ -993,7 +968,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   private maybeAttachViewAction(view: MarkdownView): void {
     if (this.viewActions.has(view)) return;
     this.viewActions.add(view);
-    view.addAction("history", "记录当前笔记变更到周期笔记", () => {
+    view.addAction("history", "记录当前笔记变更到月度笔记", () => {
       void this.recordCurrentNote();
     });
   }
@@ -1097,7 +1072,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       tooltip = `周期记录笔记存在同步冲突，本地待记录 ${snapshot.pendingNotes} 篇已保留。点击打开记录面板处理：可合并写入最新目标或另存冲突副本。`;
     } else if (snapshot.pendingNotes > 0) {
       label = `待记录 ${snapshot.pendingNotes} 篇 · ${snapshot.pendingCharacters} 字`;
-      tooltip = "点击打开记录面板，查看待记录 diff 并确认记录到周期笔记。";
+      tooltip = "点击打开记录面板，查看待记录 diff 并确认记录到当月月记的当天标题下。";
     } else {
       label = "变更已记录";
       tooltip = "当前没有待记录变更。点击打开记录面板查看状态与上次记录。";
@@ -1126,47 +1101,6 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       return;
     }
     await this.commitFromUi({ trigger: "manual" });
-  }
-
-  private async mergeCurrentRecordFile(): Promise<void> {
-    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-    const file = view?.file;
-    if (!view || !file) {
-      new Notice("请先打开一篇记录笔记（日记/周期笔记）。", 4000);
-      return;
-    }
-    if (this.recordMergeInFlight) {
-      new Notice("正在合并记录，请稍候…", 2500);
-      return;
-    }
-    this.recordMergeInFlight = true;
-    try {
-      const result = await this.service.mergeCurrentRecordFile(file.path, {
-        content: view.getViewData()
-      });
-      if (result.ok) {
-        const details: string[] = [];
-        if (result.aiMergedGroups > 0) details.push(`AI 合并 ${result.aiMergedGroups} 组`);
-        if (result.localMergedGroups > 0) details.push(`本地合并 ${result.localMergedGroups} 组`);
-        if (result.reusedSummaryGroups > 0) {
-          details.push(`沿用单条摘要 ${result.reusedSummaryGroups} 组`);
-        }
-        const detail = details.length > 0 ? `；${details.join("，")}` : "";
-        new Notice(
-          `已按来源笔记合并 ${result.mergedSourceLines} 条重复记录为 ${result.mergedGroups} 行（当前共 ${result.resultRecordLines} 条记录${detail}）。`,
-          7500
-        );
-      } else if (result.reason === "nothing") {
-        new Notice(result.message, 4000);
-      } else {
-        new Notice(`合并记录失败：${result.message}`, 8500);
-      }
-    } catch (error) {
-      new Notice(`合并记录失败：${errorText(error)}`, 8500);
-    } finally {
-      this.recordMergeInFlight = false;
-      this.refreshStatus();
-    }
   }
 
   private async recordCurrentNote(): Promise<void> {
@@ -1232,7 +1166,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     }
     const abstract = this.app.vault.getAbstractFileByPath(normalizePath(target.path));
     if (!(abstract instanceof TFile)) {
-      new Notice(`当前周期记录笔记尚未生成：${target.path}`, 4500);
+      new Notice(`当月月度笔记尚未生成：${target.path}`, 4500);
       return;
     }
     try {

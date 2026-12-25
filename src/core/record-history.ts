@@ -1,14 +1,17 @@
 import type { LedgerSettings } from "../settings-model";
+import { parseDayHeading } from "./monthly-note";
 import {
   normalizeRecordGroupKey,
   parseRecordFile,
   type ParsedRecordFile,
-  type ParsedRecordLine
+  type ParsedRecordLine,
+  type RecordFileLine,
+  type RecordGroup
 } from "./record-merge";
 
 export const HISTORY_RANGE_MODES = ["week", "month", "year", "all"] as const;
 export type HistoryRangeMode = (typeof HISTORY_RANGE_MODES)[number];
-export type RecordPeriodKind = "day" | "week" | "month" | "quarter" | "year" | "unknown";
+export type RecordPeriodKind = "month" | "unknown";
 
 export const HISTORY_WEEKDAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"] as const;
 export const DEFAULT_TIMELINE_BATCH_SIZE = 30;
@@ -23,9 +26,8 @@ export interface RecordPeriodInfo {
   start: Date | null;
   /** Local-time exclusive end; null for unknown / conflict-copy files. */
   endExclusive: Date | null;
-  /** Present only for day-grain `YYYY-MM-DD` files. */
+  /** Always null for monthly files; day keys live on each parsed record. */
   dateKey: string | null;
-  /** Calendar year; for week files this is the ISO week-year. */
   year: number | null;
   month: number | null;
   day: number | null;
@@ -102,7 +104,7 @@ export interface RecordTimelineItem {
   lineIndex: number;
   record: ParsedRecordLine;
   periodInfo: RecordPeriodInfo;
-  /** Only day-grain files carry a date key; week/month/quarter/year/unknown files use null. */
+  /** The `## YYYY-MM-DD` day block this record belongs to. */
   dateKey: string | null;
   isMerged: boolean;
   normalizedSourceKey: string;
@@ -115,6 +117,8 @@ export interface RecordTimelineGroup {
   groupKey: string;
   targetPath: string;
   fileName: string;
+  /** Day block key (`YYYY-MM-DD`) represented by this group. */
+  dayKey?: string | null;
   displayLabel: string;
   dateKnown: boolean;
   isConflictCopy: boolean;
@@ -293,29 +297,6 @@ export function getWeekStart(date: Date): Date {
   return addLocalDays(start, -weekdayIndexMonday(start));
 }
 
-export function getISOWeekInfo(date: Date): { weekYear: number; week: number } {
-  const target = startOfLocalDay(date);
-  const dayIndex = weekdayIndexMonday(target);
-  target.setDate(target.getDate() - dayIndex + 3);
-  const weekYear = target.getFullYear();
-  const firstThursday = new Date(weekYear, 0, 4);
-  const firstDayIndex = weekdayIndexMonday(firstThursday);
-  firstThursday.setDate(firstThursday.getDate() - firstDayIndex + 3);
-  const week = 1 + Math.round((target.getTime() - firstThursday.getTime()) / 604_800_000);
-  return { weekYear, week };
-}
-
-export function weeksInISOYear(year: number): number {
-  const jan1Weekday = new Date(year, 0, 1).getDay();
-  return jan1Weekday === 4 || (jan1Weekday === 3 && isLeapYear(year)) ? 53 : 52;
-}
-
-export function isoWeekStart(weekYear: number, week: number): Date {
-  const jan4 = new Date(weekYear, 0, 4);
-  const week1Monday = addLocalDays(jan4, -weekdayIndexMonday(jan4));
-  return addLocalDays(week1Monday, (week - 1) * 7);
-}
-
 function isValidCivilYear(year: number): boolean {
   return Number.isInteger(year) && year >= 1000 && year <= 9999;
 }
@@ -327,9 +308,40 @@ function isValidCivilDate(year: number, month: number, day: number): boolean {
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
 }
 
+const DAY_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Parses a `YYYY-MM-DD` key as a local civil date (midnight); invalid keys return null. */
+function parseLocalDayKey(dayKey: string): Date | null {
+  const match = DAY_KEY_RE.exec(dayKey);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!isValidCivilDate(year, month, day)) return null;
+  return new Date(year, month - 1, day);
+}
+
 // ---------------------------------------------------------------------------
 // File names, periods and ranges
 // ---------------------------------------------------------------------------
+
+/** Fixed monthly record file directly inside the record root: `YYYY-MM.md`. */
+export const MONTHLY_RECORD_FILE_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])\.md$/;
+
+export function parseMonthlyRecordFileName(
+  fileName: string
+): { year: number; month: number } | null {
+  const match = MONTHLY_RECORD_FILE_PATTERN.exec(fileName);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!isValidCivilYear(year) || month < 1 || month > 12) return null;
+  return { year, month };
+}
+
+export function isMonthlyRecordFileName(fileName: string): boolean {
+  return parseMonthlyRecordFileName(fileName) !== null;
+}
 
 export function isMarkdownPath(path: string): boolean {
   return /\.md$/i.test(path.trim());
@@ -367,6 +379,21 @@ export function isMarkdownInRecordRoot(path: string, root: string): boolean {
   );
 }
 
+/**
+ * True only for a supported monthly record file that sits directly inside the
+ * record root (`<root>/YYYY-MM.md`). Legacy period files, nested files and
+ * conflict copies are ignored by the history model and must not be read.
+ */
+export function isMonthlyRecordInRoot(path: string, root: string): boolean {
+  const normalizedRoot = normalizeHistoryRoot(root);
+  if (!normalizedRoot) return false;
+  const normalizedPath = normalizeHistoryPath(path);
+  const slash = normalizedPath.lastIndexOf("/");
+  const fileName = slash >= 0 ? normalizedPath.slice(slash + 1) : normalizedPath;
+  if (!isMonthlyRecordFileName(fileName)) return false;
+  return normalizedPath === `${normalizedRoot}/${fileName}`;
+}
+
 export function isConflictCopyFileName(name: string): boolean {
   return name.includes(".冲突副本-") || name.includes(".sync-conflict-");
 }
@@ -396,138 +423,27 @@ export function parseRecordPeriod(pathOrName: string): RecordPeriodInfo {
   });
   if (isConflictCopy) return unknown();
 
-  const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(baseName);
-  if (dayMatch) {
-    const year = Number(dayMatch[1]);
-    const month = Number(dayMatch[2]);
-    const day = Number(dayMatch[3]);
-    if (!isValidCivilDate(year, month, day)) return unknown();
-    const start = new Date(year, month - 1, day);
-    const weekday = weekdayIndexMonday(start);
-    const dateKey = formatLocalDateKey(start);
-    return {
-      kind: "day",
-      dateKnown: true,
-      isConflictCopy: false,
-      fileName,
-      baseName,
-      start,
-      endExclusive: addLocalDays(start, 1),
-      dateKey,
-      year,
-      month,
-      day,
-      weekday,
-      weekYear: null,
-      week: null,
-      quarter: null,
-      label: `${dateKey} · 周${HISTORY_WEEKDAY_LABELS[weekday]}`
-    };
-  }
-
-  const weekMatch = /^(\d{4})-W(\d{2})$/.exec(baseName);
-  if (weekMatch) {
-    const weekYear = Number(weekMatch[1]);
-    const week = Number(weekMatch[2]);
-    if (!isValidCivilYear(weekYear) || week < 1 || week > weeksInISOYear(weekYear)) {
-      return unknown();
-    }
-    const start = isoWeekStart(weekYear, week);
-    return {
-      kind: "week",
-      dateKnown: true,
-      isConflictCopy: false,
-      fileName,
-      baseName,
-      start,
-      endExclusive: addLocalDays(start, 7),
-      dateKey: null,
-      year: weekYear,
-      month: null,
-      day: null,
-      weekday: null,
-      weekYear,
-      week,
-      quarter: null,
-      label: `${weekYear} 第 ${week} 周`
-    };
-  }
-
-  const monthMatch = /^(\d{4})-(\d{2})$/.exec(baseName);
-  if (monthMatch) {
-    const year = Number(monthMatch[1]);
-    const month = Number(monthMatch[2]);
-    if (!isValidCivilYear(year) || month < 1 || month > 12) return unknown();
-    return {
-      kind: "month",
-      dateKnown: true,
-      isConflictCopy: false,
-      fileName,
-      baseName,
-      start: new Date(year, month - 1, 1),
-      endExclusive: new Date(year, month, 1),
-      dateKey: null,
-      year,
-      month,
-      day: null,
-      weekday: null,
-      weekYear: null,
-      week: null,
-      quarter: null,
-      label: `${year} 年 ${month} 月`
-    };
-  }
-
-  const quarterMatch = /^(\d{4})-Q([1-4])$/.exec(baseName);
-  if (quarterMatch) {
-    const year = Number(quarterMatch[1]);
-    const quarter = Number(quarterMatch[2]);
-    if (!isValidCivilYear(year)) return unknown();
-    return {
-      kind: "quarter",
-      dateKnown: true,
-      isConflictCopy: false,
-      fileName,
-      baseName,
-      start: new Date(year, (quarter - 1) * 3, 1),
-      endExclusive: new Date(year, quarter * 3, 1),
-      dateKey: null,
-      year,
-      month: null,
-      day: null,
-      weekday: null,
-      weekYear: null,
-      week: null,
-      quarter,
-      label: `${year} 年第 ${quarter} 季度`
-    };
-  }
-
-  const yearMatch = /^(\d{4})$/.exec(baseName);
-  if (yearMatch) {
-    const year = Number(yearMatch[1]);
-    if (!isValidCivilYear(year)) return unknown();
-    return {
-      kind: "year",
-      dateKnown: true,
-      isConflictCopy: false,
-      fileName,
-      baseName,
-      start: new Date(year, 0, 1),
-      endExclusive: new Date(year + 1, 0, 1),
-      dateKey: null,
-      year,
-      month: null,
-      day: null,
-      weekday: null,
-      weekYear: null,
-      week: null,
-      quarter: null,
-      label: `${year} 年`
-    };
-  }
-
-  return unknown();
+  const monthly = parseMonthlyRecordFileName(fileName);
+  if (!monthly) return unknown();
+  const { year, month } = monthly;
+  return {
+    kind: "month",
+    dateKnown: true,
+    isConflictCopy: false,
+    fileName,
+    baseName,
+    start: new Date(year, month - 1, 1),
+    endExclusive: new Date(year, month, 1),
+    dateKey: null,
+    year,
+    month,
+    day: null,
+    weekday: null,
+    weekYear: null,
+    week: null,
+    quarter: null,
+    label: `${year} 年 ${month} 月`
+  };
 }
 
 export function createHistoryRange(mode: HistoryRangeMode, anchor: Date): HistoryRange {
@@ -592,12 +508,86 @@ export function periodMatchesRange(
 // Parsing and activity counts
 // ---------------------------------------------------------------------------
 
+const HISTORY_ATX_HEADING_RE = /^\uFEFF?#{1,6}(?:\s+|$)/;
+
+/**
+ * Parses a day heading line using the shared fixed `## YYYY-MM-DD` grammar
+ * from `monthly-note` (leading BOM and loose trailing whitespace accepted;
+ * trailing annotations, other heading levels, leading indentation or invalid
+ * civil dates are rejected).
+ */
+export function parseHistoryDayHeading(line: string): string | null {
+  return parseDayHeading(line);
+}
+
+function isAtxHeading(line: string): boolean {
+  return HISTORY_ATX_HEADING_RE.test(line);
+}
+
+function monthPrefixOf(period: RecordPeriodInfo): string | null {
+  if (period.kind !== "month" || !period.dateKnown || period.isConflictCopy) return null;
+  if (period.year === null || period.month === null) return null;
+  return `${String(period.year).padStart(4, "0")}-${String(period.month).padStart(2, "0")}`;
+}
+
+function buildFilteredParsedFile(
+  base: ParsedRecordFile,
+  datedRecords: ReadonlyMap<number, ParsedRecordLine>
+): ParsedRecordFile {
+  const lines: RecordFileLine[] = base.lines.map((line) => {
+    const record = datedRecords.get(line.index);
+    if (record) {
+      return { index: line.index, raw: line.raw, text: line.text, eol: line.eol, record };
+    }
+    return { index: line.index, raw: line.raw, text: line.text, eol: line.eol };
+  });
+  const groups: RecordGroup[] = [];
+  const groupsByKey = new Map<string, RecordGroup>();
+  const recordLines: ParsedRecordLine[] = [];
+  for (const line of lines) {
+    const record = line.record;
+    if (!record) continue;
+    recordLines.push(record);
+    const key = normalizeRecordGroupKey(record.linkTarget);
+    let group = groupsByKey.get(key);
+    if (!group) {
+      group = { key, records: [] };
+      groupsByKey.set(key, group);
+      groups.push(group);
+    }
+    group.records.push(record);
+  }
+  return { lines, groups, groupsByKey, recordLines };
+}
+
 export function parseHistoryFile(input: RawRecordFile): ParsedHistoryFile {
   const path = normalizeHistoryPath(input.path);
   const fileName = path.split("/").pop() ?? path;
   const period = parseRecordPeriod(path);
   const raw = typeof input.raw === "string" ? input.raw : "";
-  const parsed = parseRecordFile(raw);
+  const base = parseRecordFile(raw);
+  const datedRecords = new Map<number, ParsedRecordLine>();
+  const monthPrefix = monthPrefixOf(period);
+  if (monthPrefix !== null) {
+    let currentDayKey: string | null = null;
+    for (const fileLine of base.lines) {
+      const headingDay = parseHistoryDayHeading(fileLine.text);
+      if (headingDay !== null) {
+        // Only day headings belonging to the file's own month open a block;
+        // headings for other months close the previous block.
+        currentDayKey = headingDay.startsWith(`${monthPrefix}-`) ? headingDay : null;
+        continue;
+      }
+      if (isAtxHeading(fileLine.text)) {
+        currentDayKey = null;
+        continue;
+      }
+      if (currentDayKey !== null && fileLine.record) {
+        datedRecords.set(fileLine.index, { ...fileLine.record, dayKey: currentDayKey });
+      }
+    }
+  }
+  const parsed = buildFilteredParsedFile(base, datedRecords);
   const entry: ParsedHistoryFile = {
     path,
     raw,
@@ -642,13 +632,15 @@ export function buildActivityCounts(
   for (const input of files) {
     const entry = ensureParsedHistoryFile(input);
     if (!entry.isMarkdown) continue;
-    if (entry.period.isConflictCopy || entry.period.kind !== "day") continue;
-    const dateKey = entry.period.dateKey;
-    if (!dateKey) continue;
-    if (year !== undefined && entry.period.year !== year) continue;
-    const count = entry.recordLines.length;
-    if (count <= 0) continue;
-    counts.set(dateKey, (counts.get(dateKey) ?? 0) + count);
+    if (entry.period.kind !== "month" || entry.period.isConflictCopy) continue;
+    for (const record of entry.recordLines) {
+      const dayKey = record.dayKey;
+      if (typeof dayKey !== "string") continue;
+      const date = parseLocalDayKey(dayKey);
+      if (!date) continue;
+      if (year !== undefined && date.getFullYear() !== year) continue;
+      counts.set(dayKey, (counts.get(dayKey) ?? 0) + 1);
+    }
   }
   return counts;
 }
@@ -931,10 +923,7 @@ export function matchesHistoryFilters(
   item: RecordTimelineItem,
   filters: RecordHistoryFilters
 ): boolean {
-  if (filters.dayKey !== null) {
-    if (item.periodInfo.kind !== "day" || item.periodInfo.isConflictCopy) return false;
-    if (item.periodInfo.dateKey !== filters.dayKey) return false;
-  }
+  if (filters.dayKey !== null && item.dateKey !== filters.dayKey) return false;
 
   if (filters.summarySource !== "all") {
     const summary = item.record.summary;
@@ -1110,6 +1099,7 @@ function buildSearchCorpus(
     normalizeRecordGroupKey(record.linkTarget),
     sourceDisplayName,
     summaryText,
+    record.dayKey ?? "",
     entry.fileName,
     entry.period.baseName,
     entry.period.label,
@@ -1119,57 +1109,86 @@ function buildSearchCorpus(
 }
 
 function compareScopeEntries(a: ParsedHistoryFile, b: ParsedHistoryFile): number {
-  const aUnknown = a.period.kind === "unknown" || a.period.isConflictCopy;
-  const bUnknown = b.period.kind === "unknown" || b.period.isConflictCopy;
-  if (aUnknown && bUnknown) {
-    const byName = a.fileName.localeCompare(b.fileName);
-    return byName !== 0 ? byName : a.path.localeCompare(b.path);
-  }
-  if (aUnknown) return 1;
-  if (bUnknown) return -1;
   const aStart = a.period.start?.getTime() ?? 0;
   const bStart = b.period.start?.getTime() ?? 0;
   if (aStart !== bStart) return bStart - aStart;
   return a.path.localeCompare(b.path);
 }
 
-function buildItemsForEntry(entry: ParsedHistoryFile): RecordTimelineItem[] {
-  const items: RecordTimelineItem[] = [];
-  for (let index = entry.recordLines.length - 1; index >= 0; index -= 1) {
-    const record = entry.recordLines[index];
-    if (!record) continue;
-    const sourceDisplayName = normalizedSourceDisplayName(record);
-    items.push({
-      id: `${entry.path}|${record.lineIndex}`,
-      targetPath: entry.path,
-      fileName: entry.fileName,
-      lineIndex: record.lineIndex,
-      record,
-      periodInfo: entry.period,
-      dateKey: entry.period.dateKey,
-      isMerged: isMergedRecord(record),
-      normalizedSourceKey: normalizeRecordGroupKey(record.linkTarget),
-      sourceDisplayName,
-      searchText: buildSearchCorpus(entry, record, sourceDisplayName)
-    });
-  }
-  return items;
+function timelineGroupKey(targetPath: string, dayKey: string): string {
+  return `${targetPath}#${dayKey}`;
 }
 
-function buildGroupFromEntry(entry: ParsedHistoryFile): RecordTimelineGroup {
-  const records = buildItemsForEntry(entry);
+function buildItemForRecord(
+  entry: ParsedHistoryFile,
+  record: ParsedRecordLine,
+  dayKey: string
+): RecordTimelineItem {
+  const sourceDisplayName = normalizedSourceDisplayName(record);
   return {
-    groupKey: entry.path,
+    id: `${entry.path}|${record.lineIndex}`,
     targetPath: entry.path,
     fileName: entry.fileName,
-    displayLabel: entry.period.label,
-    dateKnown: entry.period.dateKnown,
-    isConflictCopy: entry.period.isConflictCopy,
+    lineIndex: record.lineIndex,
+    record,
     periodInfo: entry.period,
-    records,
-    recordCount: records.length,
-    shownCount: records.length
+    dateKey: dayKey,
+    isMerged: isMergedRecord(record),
+    normalizedSourceKey: normalizeRecordGroupKey(record.linkTarget),
+    sourceDisplayName,
+    searchText: buildSearchCorpus(entry, record, sourceDisplayName)
   };
+}
+
+function isDayKeyInRange(dayKey: string, range: HistoryRange): boolean {
+  if (range.start === null || range.endExclusive === null) return true;
+  const date = parseLocalDayKey(dayKey);
+  if (!date) return false;
+  const time = date.getTime();
+  return time >= range.start.getTime() && time < range.endExclusive.getTime();
+}
+
+function compareDayKeysDesc(a: string, b: string): number {
+  if (a === b) return 0;
+  return a > b ? -1 : 1;
+}
+
+function buildDayGroupsForEntry(
+  entry: ParsedHistoryFile,
+  range: HistoryRange
+): RecordTimelineGroup[] {
+  const byDay = new Map<string, RecordTimelineItem[]>();
+  for (const record of entry.recordLines) {
+    const dayKey = record.dayKey;
+    if (typeof dayKey !== "string") continue;
+    if (!isDayKeyInRange(dayKey, range)) continue;
+    if (parseLocalDayKey(dayKey) === null) continue;
+    const item = buildItemForRecord(entry, record, dayKey);
+    const bucket = byDay.get(dayKey);
+    if (bucket) bucket.push(item);
+    else byDay.set(dayKey, [item]);
+  }
+  const groups: RecordTimelineGroup[] = [];
+  for (const [dayKey, records] of byDay) {
+    records.sort((a, b) => b.lineIndex - a.lineIndex || a.id.localeCompare(b.id));
+    const date = parseLocalDayKey(dayKey);
+    const weekday = date ? weekdayIndexMonday(date) : 0;
+    const weekdayLabel = HISTORY_WEEKDAY_LABELS[weekday] ?? "";
+    groups.push({
+      groupKey: timelineGroupKey(entry.path, dayKey),
+      targetPath: entry.path,
+      fileName: entry.fileName,
+      dayKey,
+      displayLabel: `${dayKey} · 周${weekdayLabel}`,
+      dateKnown: true,
+      isConflictCopy: false,
+      periodInfo: entry.period,
+      records,
+      recordCount: records.length,
+      shownCount: records.length
+    });
+  }
+  return groups;
 }
 
 function regroupFiltered(
@@ -1179,7 +1198,7 @@ function regroupFiltered(
   if (items.length === 0) return [];
   const byGroup = new Map<string, RecordTimelineItem[]>();
   for (const item of items) {
-    const groupKey = item.targetPath;
+    const groupKey = timelineGroupKey(item.targetPath, item.dateKey ?? "");
     const bucket = byGroup.get(groupKey);
     if (bucket) bucket.push(item);
     else byGroup.set(groupKey, [item]);
@@ -1220,13 +1239,17 @@ export function buildRecordTimeline(
   const parsedFiles = files.map(ensureParsedHistoryFile);
   const rootEntries = parsedFiles.filter((entry) => {
     if (!entry.isMarkdown) return false;
+    if (
+      entry.period.kind !== "month" ||
+      !entry.period.dateKnown ||
+      entry.period.isConflictCopy
+    ) {
+      return false;
+    }
     if (rootFilter === undefined) return true;
     if (rootFilter === null) return false;
     const path = normalizeHistoryPath(entry.path);
-    return (
-      path.length > rootFilter.length + 1 &&
-      path.startsWith(`${rootFilter}/`)
-    );
+    return path === `${rootFilter}/${entry.fileName}`;
   });
 
   const activityCounts = buildActivityCounts(rootEntries);
@@ -1235,15 +1258,21 @@ export function buildRecordTimeline(
     .filter((entry) => entry.recordCount > 0 && periodMatchesRange(entry.period, mode, anchor))
     .sort(compareScopeEntries);
 
-  const scopeGroups = scopeEntries.map(buildGroupFromEntry);
+  const scopeGroups: RecordTimelineGroup[] = [];
+  for (const entry of scopeEntries) {
+    for (const group of buildDayGroupsForEntry(entry, range)) {
+      scopeGroups.push(group);
+    }
+  }
+  scopeGroups.sort(
+    (a, b) =>
+      compareDayKeysDesc(a.dayKey ?? "", b.dayKey ?? "") ||
+      a.targetPath.localeCompare(b.targetPath)
+  );
   const scopeItems = flattenTimeline(scopeGroups);
 
   const rankingBase = scopeItems.filter(
-    (item) =>
-      filters.dayKey === null ||
-      (item.periodInfo.kind === "day" &&
-        !item.periodInfo.isConflictCopy &&
-        item.periodInfo.dateKey === filters.dayKey)
+    (item) => filters.dayKey === null || item.dateKey === filters.dayKey
   );
   const sourceRanking = buildSourceRanking(rankingBase, 5);
   let selectedSource: RecordSourceRank | null = null;
@@ -1298,34 +1327,14 @@ export function buildRecordTimeline(
     activityTotals = { total, activeDays };
   }
 
-  const scopeDayRecordCount = scopeItems.filter(
-    (item) => item.periodInfo.kind === "day" && !item.periodInfo.isConflictCopy
-  ).length;
-  const scopeNonDayRecordCount = scopeItems.filter(
-    (item) =>
-      item.periodInfo.dateKnown &&
-      !item.periodInfo.isConflictCopy &&
-      item.periodInfo.kind !== "day"
-  ).length;
-  const scopeDayFilesWithRecords = scopeEntries.filter(
-    (entry) => entry.period.kind === "day" && !entry.period.isConflictCopy
-  ).length;
-  let unknownDateFileCount = 0;
-  let conflictCopyFileCount = 0;
+  const scopeDayRecordCount = scopeItems.length;
+  const scopeDayFilesWithRecords = new Set(scopeItems.map((item) => item.targetPath)).size;
   let filesInRootWithRecords = 0;
   let rootRecordCount = 0;
   for (const entry of rootEntries) {
     rootRecordCount += entry.recordCount;
-    if (entry.recordCount <= 0) continue;
-    filesInRootWithRecords += 1;
-    if (entry.period.kind === "unknown") {
-      if (entry.period.isConflictCopy) conflictCopyFileCount += 1;
-      else unknownDateFileCount += 1;
-    }
+    if (entry.recordCount > 0) filesInRootWithRecords += 1;
   }
-  const scopeUnknownOrCopyRecordCount = scopeItems.filter(
-    (item) => item.periodInfo.kind === "unknown"
-  ).length;
 
   return {
     mode,
@@ -1351,13 +1360,13 @@ export function buildRecordTimeline(
     rootRecordCount,
     scopeCount: scopeItems.length,
     scopeDayRecordCount,
-    scopeNonDayRecordCount,
-    hasNonDayRecordFiles: scopeNonDayRecordCount > 0,
+    scopeNonDayRecordCount: 0,
+    hasNonDayRecordFiles: false,
     scopeDayFilesWithRecords,
     filesInRootWithRecords,
-    unknownDateFileCount,
-    conflictCopyFileCount,
-    unrecognizedAndCopyFileCount: unknownDateFileCount + conflictCopyFileCount,
-    scopeUnknownOrCopyRecordCount
+    unknownDateFileCount: 0,
+    conflictCopyFileCount: 0,
+    unrecognizedAndCopyFileCount: 0,
+    scopeUnknownOrCopyRecordCount: 0
   };
 }

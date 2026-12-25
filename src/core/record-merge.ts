@@ -14,6 +14,8 @@ export interface ParsedRecordSummary {
 
 export interface ParsedRecordLine {
   lineIndex: number;
+  /** Set by monthly history parsing to the enclosing `## YYYY-MM-DD` day block. */
+  dayKey?: string;
   timeStart: string;
   timeEnd: string;
   linkTarget: string;

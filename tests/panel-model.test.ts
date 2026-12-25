@@ -304,14 +304,19 @@ describe("time and status helpers", () => {
     expect(fallbackWaiting.label).toBe("自动记录 · 待排程");
   });
 
-  it("resolves the target path with now, honors host overrides, and surfaces config errors", () => {
+  it("resolves the fixed monthly path with now, honors host overrides, and surfaces config errors", () => {
     const now = new Date(2026, 11, 25, 9, 30, 0).getTime();
-    const settings = { destinationRoot: "变更记录", pathTemplate: "YYYY/YYYY-MM/YYYY-MM-DD" };
+    const settings = { destinationRoot: "变更记录" };
     const resolved = resolvePanelTarget(settings, now);
     expect(resolved).toMatchObject({
       ok: true,
-      path: "变更记录/2026/2026-12/2026-12-25.md"
+      path: "变更记录/2026-12.md",
+      relativeLabel: "2026-12",
+      basename: "2026-12"
     });
+
+    const nextMonth = resolvePanelTarget(settings, new Date(2027, 0, 1, 0, 5, 0).getTime());
+    expect(nextMonth).toMatchObject({ ok: true, path: "变更记录/2027-01.md" });
 
     const override = {
       ok: true as const,
@@ -321,9 +326,17 @@ describe("time and status helpers", () => {
     };
     expect(resolvePanelTarget(settings, now, override)).toEqual(override);
 
-    const invalid = resolvePanelTarget({ destinationRoot: "", pathTemplate: "YYYY" }, now);
+    const invalid = resolvePanelTarget({ destinationRoot: "" }, now);
     expect(invalid.ok).toBe(false);
     if (!invalid.ok) expect(invalid.error).toContain("记录根目录不能为空");
+
+    const illegal = resolvePanelTarget({ destinationRoot: "../外部" }, now);
+    expect(illegal.ok).toBe(false);
+    if (!illegal.ok) expect(illegal.error).toContain("不能包含 . 或 ..");
+
+    const systemDir = resolvePanelTarget({ destinationRoot: ".obsidian/记录" }, now);
+    expect(systemDir.ok).toBe(false);
+    if (!systemDir.ok) expect(systemDir.error).toContain("系统目录");
   });
 });
 
