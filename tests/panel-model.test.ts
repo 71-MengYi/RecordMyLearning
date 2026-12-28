@@ -363,6 +363,55 @@ describe("buildDiffPreview", () => {
     }
   });
 
+  it("shows only surrounding headings as removed when the kept body line lacks an EOF newline", () => {
+    const preview = buildDiffPreview("# 标题A\n\n正文B\n\n# 标题C\n", "正文B");
+    expect(preview.mode).toBe("standard");
+    expect(preview.lines.filter((line) => line.kind === "remove").map((line) => line.text)).toEqual(
+      ["# 标题A", "", "", "# 标题C"]
+    );
+    expect(preview.lines.filter((line) => line.kind === "add")).toEqual([]);
+    expect(
+      preview.lines.filter((line) => line.kind === "context").map((line) => line.text)
+    ).toContain("正文B");
+    expect(preview.lines.some((line) => /no newline/i.test(line.text))).toBe(false);
+  });
+
+  it("keeps a multi-line kept body intact when the deleted trailing heading has no newline", () => {
+    const preview = buildDiffPreview(
+      "## 标题A\n正文B第一行\n正文B第二行\n## 标题C",
+      "正文B第一行\n正文B第二行"
+    );
+    expect(preview.mode).toBe("standard");
+    expect(preview.lines.filter((line) => line.kind === "remove").map((line) => line.text)).toEqual(
+      ["## 标题A", "## 标题C"]
+    );
+    expect(preview.lines.filter((line) => line.kind === "add")).toEqual([]);
+    expect(
+      preview.lines.filter((line) => line.kind === "context").map((line) => line.text)
+    ).toEqual(["正文B第一行", "正文B第二行"]);
+  });
+
+  it("keeps the same heading/body alignment in the bounded large-input preview", () => {
+    const preview = buildDiffPreview("# 标题A\n\n正文B\n\n# 标题C\n", "正文B", {
+      maxInputChars: 5,
+      fallbackTimeoutMs: 5000
+    });
+    expect(preview.mode).toBe("bounded-large");
+    expect(preview.lines.filter((line) => line.kind === "remove").map((line) => line.text)).toEqual(
+      ["# 标题A", "", "", "# 标题C"]
+    );
+    expect(preview.lines.some((line) => line.kind === "add")).toBe(false);
+    expect(
+      preview.lines.some((line) => line.kind === "context" && line.text === "正文B")
+    ).toBe(true);
+  });
+
+  it("treats a pure EOF-newline change as no line-level preview while keeping text stats separate", () => {
+    const preview = buildDiffPreview("正文B\n", "正文B");
+    expect(preview.mode).toBe("none");
+    expect(preview.lines).toEqual([]);
+  });
+
   it("treats equal text and CRLF/LF-only differences as empty previews", () => {
     const equal = buildDiffPreview("相同内容", "相同内容");
     expect(equal).toMatchObject({ mode: "none", lines: [], truncated: false, degraded: false });

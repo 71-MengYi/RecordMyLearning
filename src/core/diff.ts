@@ -127,9 +127,22 @@ export interface PatchHunk {
   lines: string[];
 }
 
+/**
+ * Prepares text for line-level diffing. Besides CRLF normalization, every
+ * non-empty text gets a trailing newline because jsdiff's line tokens include
+ * their own "\n" terminator. Without this, the same unchanged line compares
+ * unequal when it moves from the middle of the document to the end (or when
+ * only the EOF newline changes): deleting adjacent headings after a body
+ * paragraph would report that body line as removed and re-added.
+ */
+function normalizeForLineDiff(text: string): string {
+  const normalized = normalizeText(text);
+  return normalized === "" || normalized.endsWith("\n") ? normalized : `${normalized}\n`;
+}
+
 export function buildLinePatch(oldText: string, newText: string, context = 2): PatchHunk[] {
-  const before = normalizeText(oldText);
-  const after = normalizeText(newText);
+  const before = normalizeForLineDiff(oldText);
+  const after = normalizeForLineDiff(newText);
   if (before === after) return [];
   const patch = structuredPatch("原版本", "当前版本", before, after, "", "", { context });
   return patch.hunks.map((hunk) => ({

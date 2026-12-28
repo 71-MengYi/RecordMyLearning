@@ -59,6 +59,23 @@ describe("summary prompt and sanitization", () => {
     expect(messages[1]?.content).not.toContain("只保留不变的长正文");
   });
 
+  it("describes deleting surrounding headings without reporting the kept body as removed and re-added", () => {
+    const before = "# 标题A\n\n正文B\n\n# 标题C\n";
+    const messages = buildSummaryMessages({
+      ...input,
+      baseText: before,
+      headText: "正文B",
+      stats: { added: 0, removed: 15, modified: 0, total: 15 }
+    });
+    const prompt = messages[1]?.content ?? "";
+    expect(prompt).toContain("修改 15 字（新增 0、删除 15、改写 0）");
+    expect(prompt).toContain("-# 标题A");
+    expect(prompt).toContain(" 正文B");
+    expect(prompt).toContain("-# 标题C");
+    expect(prompt).not.toContain("-正文B");
+    expect(prompt).not.toContain("+正文B");
+  });
+
   it("keeps long diff prompts within budget and excludes unchanged tails", () => {
     const unchanged = Array.from({ length: 400 }, (_, i) => `未改动的长正文第 ${i} 行`).join("\n");
     const messages = buildSummaryMessages({

@@ -3263,15 +3263,6 @@ button.ncl-card-discard {
   min-width: 0;
 }
 
-.ncl-review .ncl-filter-option-hint {
-  flex: 0 0 auto;
-  color: var(--ncl-rv-faint);
-  font-size: 10px;
-  font-weight: 400;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
 .ncl-review .ncl-sources-group {
   gap: 5px;
 }

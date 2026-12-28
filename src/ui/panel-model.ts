@@ -568,14 +568,22 @@ function omittedLargePreview(beforeMidLength: number, afterMidLength: number): D
   };
 }
 
+function splitPreviewLines(text: string): string[] {
+  if (text === "") return [];
+  // Match buildLinePatch(): presence of the final EOF newline is not a line
+  // of its own, so a trailing-newline-only change never rewrites a kept line.
+  const withoutFinalNewline = text.endsWith("\n") ? text.slice(0, -1) : text;
+  return withoutFinalNewline.split("\n");
+}
+
 /**
  * Large-file fallback: trim common leading/trailing lines, then run a bounded
  * line-level diff on the remaining middle only. It never runs the full builder
  * on oversize inputs and gives up cleanly when the edit distance is too large.
  */
 function buildLargePreview(before: string, after: string, limits: DiffPreviewLimits): DiffPreview {
-  const beforeLines = before === "" ? [] : before.split("\n");
-  const afterLines = after === "" ? [] : after.split("\n");
+  const beforeLines = splitPreviewLines(before);
+  const afterLines = splitPreviewLines(after);
 
   let prefix = 0;
   const maxPrefix = Math.min(beforeLines.length, afterLines.length);

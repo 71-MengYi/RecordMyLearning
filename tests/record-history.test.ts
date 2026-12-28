@@ -977,7 +977,7 @@ describe("时间线：按记录日期过滤、按日分组与排序", () => {
 });
 
 describe("筛选、搜索、统计与来源排行", () => {
-  it("摘要来源：AI 仅匹配有效 AI 摘要（含 D4 无前缀正文），本地回退包含 local-fallback 与 local-merge", () => {
+  it("混合摘要格式：AI 新旧摘要、本地回退、旧本地合并与无摘要记录都保留在同一时间线中", () => {
     const files = [
       monthlyFile("2026-12.md", [
         [
@@ -1003,26 +1003,29 @@ describe("筛选、搜索、统计与来源排行", () => {
       mergedCount: 1
     });
     expect(all.hasActiveFilters).toBe(false);
-
-    const ai = timeline(files, { filters: { summarySource: "ai" } });
-    expect(ai.items.map((item) => item.record.markerId)).toEqual(["new-ai", "a"]);
-    expect(ai.items.map((item) => item.record.summary?.kind)).toEqual(["ai", "ai"]);
-    expect(ai.items[0]?.record.summary).toMatchObject({
+    expect(all.items.map((item) => item.record.markerId)).toEqual([
+      "new-ai",
+      "d",
+      "merge-c",
+      "b",
+      "a"
+    ]);
+    expect(all.items.map((item) => item.record.summary?.kind)).toEqual([
+      "ai",
+      undefined,
+      "local-merge",
+      "local-fallback",
+      "ai"
+    ]);
+    expect(all.items[0]?.record.summary).toMatchObject({
       kind: "ai",
       text: "直接成文的新摘要，含 · 分隔与：冒号。"
     });
-    expect(ai.items[0]?.record.summary?.label).not.toContain("本地回退");
-    expect(ai.items[0]?.record.stats?.total).toBe(5);
-    expect(ai.items[1]?.record.summary).toMatchObject({ kind: "ai", text: "AI 摘要。" });
-    expect(ai.hasActiveFilters).toBe(true);
-
-    const local = timeline(files, { filters: { summarySource: "local-fallback" } });
-    expect(local.items.map((item) => item.record.markerId)).toEqual(["merge-c", "b"]);
-    expect(local.items.map((item) => item.record.summary?.kind)).toEqual(["local-merge", "local-fallback"]);
-    expect(local.items[0]?.record.summary?.text).toBe("本地合并摘要。");
-    expect(local.items[1]?.record.summary?.text).toBe("回退摘要。");
-    expect(local.totalFilteredCount).toBe(2);
-    expect(local.stats.recordCount).toBe(2);
+    expect(all.items[0]?.record.summary?.label).not.toContain("本地回退");
+    expect(all.items[0]?.record.stats?.total).toBe(5);
+    expect(all.items[4]?.record.summary).toMatchObject({ kind: "ai", text: "AI 摘要。" });
+    expect(all.items[2]?.record.summary?.text).toBe("本地合并摘要。");
+    expect(all.items[3]?.record.summary?.text).toBe("回退摘要。");
   });
 
   it("状态多选组内 OR：已删除 / 合并 / 同步前快照，合并标记按 merge- 前缀或 merged 字段判定", () => {
@@ -1077,7 +1080,7 @@ describe("筛选、搜索、统计与来源排行", () => {
     expect(matchesHistoryFilters(syntheticMerged, filters({ statuses: ["deleted"] }))).toBe(false);
   });
 
-  it("摘要来源、状态、来源笔记、搜索与指定日期组合为 AND", () => {
+  it("状态、来源笔记、搜索与指定日期组合为 AND", () => {
     const files = [
       monthlyFile("2026-12.md", [
         [
@@ -1097,7 +1100,6 @@ describe("筛选、搜索、统计与来源排行", () => {
     ];
     const combined = timeline(files, {
       filters: {
-        summarySource: "ai",
         statuses: ["deleted", "sealed"],
         sourceNoteKey: "Folder/Alpha.md",
         search: "  react  ",
@@ -1112,24 +1114,22 @@ describe("筛选、搜索、统计与来源排行", () => {
     expect(
       timeline(files, {
         filters: {
-          summarySource: "ai",
           statuses: ["deleted", "sealed"],
           sourceNoteKey: "Folder/Alpha",
           search: "复盘",
           dayKey: "2026-12-25"
         }
       }).items.map((item) => item.record.markerId)
-    ).toEqual(["d", "a"]);
+    ).toEqual(["d", "b", "a"]);
     expect(
       timeline(files, {
         filters: {
-          summarySource: "ai",
           statuses: ["deleted", "sealed"],
           sourceNoteKey: "Folder/Alpha",
           search: "复盘"
         }
       }).items.map((item) => item.record.markerId)
-    ).toEqual(["d", "a", "e"]);
+    ).toEqual(["d", "b", "a", "e"]);
     expect(
       timeline(files, {
         filters: { statuses: ["sealed"], sourceNoteKey: "Folder/Alpha", search: "复盘" }
@@ -1137,12 +1137,12 @@ describe("筛选、搜索、统计与来源排行", () => {
     ).toEqual(["b", "a", "e"]);
     expect(
       timeline(files, {
-        filters: { statuses: ["deleted"], summarySource: "ai", search: "复盘" }
+        filters: { statuses: ["deleted"], search: "复盘" }
       }).items.map((item) => item.record.markerId)
     ).toEqual(["d"]);
     expect(
       timeline(files, {
-        filters: { summarySource: "local-fallback", statuses: ["deleted"] }
+        filters: { statuses: ["deleted"], search: "复盘", dayKey: "2026-12-24" }
       }).totalFilteredCount
     ).toBe(0);
   });
@@ -1279,7 +1279,6 @@ describe("筛选、搜索、统计与来源排行", () => {
       mode: "week",
       anchor: new Date(2026, 11, 25),
       filters: {
-        summarySource: "local-fallback",
         statuses: ["deleted"],
         search: "绝对不匹配",
         sourceNoteKey: "Note/G"
@@ -1594,31 +1593,26 @@ describe("分页、根目录过滤、兼容字段与空态", () => {
     expect(noFiles.groups).toEqual([]);
   });
 
-  it("筛选归一化与活跃判断覆盖所有维度", () => {
+  it("筛选归一化与活跃判断覆盖状态、来源、搜索与日期", () => {
     expect(normalizeHistoryFilters()).toEqual({
-      summarySource: "all",
       statuses: [],
       sourceNoteKey: null,
       search: "",
       dayKey: null
     });
     const normalized = normalizeHistoryFilters({
-      summarySource: "invalid" as never,
       statuses: ["deleted", "deleted", "bogus" as never, "sealed"],
       sourceNoteKey: "  Folder/A.md ",
       search: "  x ",
       dayKey: " 2026-12-25 "
     });
     expect(normalized).toEqual({
-      summarySource: "all",
       statuses: ["deleted", "sealed"],
       sourceNoteKey: "Folder/A",
       search: "  x ",
       dayKey: "2026-12-25"
     });
     expect(hasActiveHistoryFilters(filters({}))).toBe(false);
-    expect(hasActiveHistoryFilters(filters({ summarySource: "ai" }))).toBe(true);
-    expect(hasActiveHistoryFilters(filters({ summarySource: "local-fallback" }))).toBe(true);
     expect(hasActiveHistoryFilters(filters({ statuses: ["merged"] }))).toBe(true);
     expect(hasActiveHistoryFilters(filters({ sourceNoteKey: "A" }))).toBe(true);
     expect(hasActiveHistoryFilters(filters({ search: "x" }))).toBe(true);
@@ -1668,7 +1662,7 @@ describe("分页、根目录过滤、兼容字段与空态", () => {
     const filtered = timeline(files, {
       mode: "month",
       anchor: new Date(2026, 11, 1),
-      filters: { summarySource: "ai", search: "不存在", dayKey: "2026-12-25" }
+      filters: { search: "不存在", dayKey: "2026-12-25" }
     });
     expect(filtered.items).toHaveLength(0);
     expect(filtered.activityTotals).toEqual({ total: 5, activeDays: 4 });

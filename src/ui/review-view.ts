@@ -28,8 +28,7 @@ import {
   type RecordStatusFilter,
   type RecordTimelineGroup,
   type RecordTimelineItem,
-  type RecordTimelineModel,
-  type SummarySourceFilter
+  type RecordTimelineModel
 } from "../core/record-history";
 
 export const REVIEW_VIEW_TYPE = "record-my-learning-review";
@@ -99,12 +98,6 @@ const MODE_OPTIONS: ReadonlyArray<{ mode: HistoryRangeMode; label: string; aria:
   { mode: "month", label: "月", aria: "月视图" },
   { mode: "year", label: "年", aria: "年视图" },
   { mode: "all", label: "全部", aria: "全部时间" }
-];
-
-const SUMMARY_OPTIONS: ReadonlyArray<{ value: SummarySourceFilter; label: string }> = [
-  { value: "all", label: "全部" },
-  { value: "ai", label: "AI 摘要" },
-  { value: "local-fallback", label: "本地回退" }
 ];
 
 const STATUS_OPTIONS: ReadonlyArray<{ value: RecordStatusFilter; label: string }> = [
@@ -1659,43 +1652,6 @@ export class ReviewView extends ItemView {
 
     const filters = card.createDiv({ cls: "ncl-filters" });
 
-    const summaryGroup = filters.createDiv({ cls: "ncl-filter-group" });
-    summaryGroup.createEl("h3", { cls: "ncl-filter-heading", text: "摘要来源" });
-    const radioList = summaryGroup.createDiv({
-      cls: "ncl-filter-options",
-      attr: { role: "radiogroup", "aria-label": "摘要来源" }
-    });
-    for (const option of SUMMARY_OPTIONS) {
-      const label = radioList.createEl("label", {
-        cls: `ncl-filter-option${this.filters.summarySource === option.value ? " is-active" : ""}`,
-        attr: {
-          title:
-            option.value === "local-fallback"
-              ? "本地回退（含本地合并记录）"
-              : option.value === "ai"
-                ? "有 AI 摘要的记录（不含本地回退或无摘要记录）"
-                : "所有记录"
-        }
-      });
-      const input = label.createEl("input", { cls: "ncl-filter-input" });
-      input.type = "radio";
-      input.name = "ncl-review-summary-source";
-      input.value = option.value;
-      input.checked = this.filters.summarySource === option.value;
-      input.dataset.nclFocus = `summary:${option.value}`;
-      input.addEventListener("change", () => {
-        if (!input.checked) return;
-        this.commitFilters(
-          { summarySource: option.value },
-          { focusKey: `summary:${option.value}` }
-        );
-      });
-      label.createSpan({ cls: "ncl-filter-option-label", text: option.label });
-      if (option.value === "local-fallback") {
-        label.createSpan({ cls: "ncl-filter-option-hint", text: "含本地合并" });
-      }
-    }
-
     const statusGroup = filters.createDiv({ cls: "ncl-filter-group" });
     const statusHead = statusGroup.createDiv({ cls: "ncl-filter-heading-row" });
     statusHead.createEl("h3", { cls: "ncl-filter-heading", text: "状态" });
@@ -1708,7 +1664,7 @@ export class ReviewView extends ItemView {
       const active = this.filters.statuses.includes(option.value);
       const label = checkList.createEl("label", {
         cls: `ncl-filter-option${active ? " is-active" : ""}`,
-        attr: { title: "同组内任一状态命中即显示，与摘要来源、来源笔记和搜索同时生效" }
+        attr: { title: "同组内任一状态命中即显示，与来源笔记、搜索和指定日期同时生效" }
       });
       const input = label.createEl("input", { cls: "ncl-filter-input" });
       input.type = "checkbox";
@@ -1854,12 +1810,6 @@ export class ReviewView extends ItemView {
       const dayKey = filters.dayKey;
       addChip("day", formatDayChip(dayKey), "取消指定日期筛选", () => {
         this.commitFilters({ dayKey: null }, { focusKey: `day:${dayKey}` });
-      });
-    }
-    if (filters.summarySource !== "all") {
-      const label = filters.summarySource === "ai" ? "AI 摘要" : "本地回退";
-      addChip("summary", label, "取消摘要来源筛选", () => {
-        this.commitFilters({ summarySource: "all" }, { focusKey: "summary:all" });
       });
     }
     for (const status of filters.statuses) {

@@ -71,11 +71,9 @@ export interface HistoryFileInputLike {
   fileName?: string;
 }
 
-export type SummarySourceFilter = "all" | "ai" | "local-fallback";
 export type RecordStatusFilter = "deleted" | "merged" | "sealed";
 
 export interface RecordHistoryFilters {
-  summarySource: SummarySourceFilter;
   statuses: RecordStatusFilter[];
   sourceNoteKey: string | null;
   search: string;
@@ -83,7 +81,6 @@ export interface RecordHistoryFilters {
 }
 
 export const DEFAULT_RECORD_HISTORY_FILTERS: Readonly<RecordHistoryFilters> = {
-  summarySource: "all",
   statuses: [],
   sourceNoteKey: null,
   search: "",
@@ -91,11 +88,6 @@ export const DEFAULT_RECORD_HISTORY_FILTERS: Readonly<RecordHistoryFilters> = {
 };
 
 export const ALL_RECORD_STATUSES: readonly RecordStatusFilter[] = ["deleted", "merged", "sealed"];
-export const ALL_SUMMARY_SOURCE_FILTERS: readonly SummarySourceFilter[] = [
-  "all",
-  "ai",
-  "local-fallback"
-];
 
 export interface RecordTimelineItem {
   id: string;
@@ -875,10 +867,6 @@ export function normalizeHistoryFilters(
   input?: Partial<RecordHistoryFilters> | null
 ): RecordHistoryFilters {
   const raw = input ?? {};
-  const summarySource: SummarySourceFilter =
-    raw.summarySource === "ai" || raw.summarySource === "local-fallback"
-      ? raw.summarySource
-      : "all";
   const statusesRaw = Array.isArray(raw.statuses) ? raw.statuses : [];
   const statuses: RecordStatusFilter[] = [];
   for (const status of statusesRaw) {
@@ -891,7 +879,6 @@ export function normalizeHistoryFilters(
   const search = typeof raw.search === "string" ? raw.search : "";
   const dayRaw = typeof raw.dayKey === "string" ? raw.dayKey.trim() : "";
   return {
-    summarySource,
     statuses,
     sourceNoteKey: sourceNoteKey || null,
     search,
@@ -901,7 +888,6 @@ export function normalizeHistoryFilters(
 
 export function hasActiveHistoryFilters(filters: RecordHistoryFilters): boolean {
   return (
-    filters.summarySource !== "all" ||
     filters.statuses.length > 0 ||
     filters.sourceNoteKey !== null ||
     filters.search.trim().length > 0 ||
@@ -924,16 +910,6 @@ export function matchesHistoryFilters(
   filters: RecordHistoryFilters
 ): boolean {
   if (filters.dayKey !== null && item.dateKey !== filters.dayKey) return false;
-
-  if (filters.summarySource !== "all") {
-    const summary = item.record.summary;
-    if (!hasValidSummary(item.record) || !summary) return false;
-    if (filters.summarySource === "ai") {
-      if (summary.kind !== "ai") return false;
-    } else if (summary.kind !== "local-fallback" && summary.kind !== "local-merge") {
-      return false;
-    }
-  }
 
   if (filters.statuses.length > 0) {
     const statusMatches = filters.statuses.some((status) => {

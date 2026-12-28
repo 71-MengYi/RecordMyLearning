@@ -438,12 +438,12 @@ Obsidian Sync 在开启「已安装的社区插件」时只处理插件顶层四
 
 - **排序与分组**：时间线按日期区块分组（同一月记同一天为一个 `RecordTimelineGroup`，`displayLabel = YYYY-MM-DD · 周X`）；组按日期倒序，同日按 `targetPath` 升序；组内按源文件行号倒序（最新记录在前），旧式合并行若存在仍在原位置并作为 1 条记录。每张卡片保留 `lineIndex` 用于打开并定位。
 - **统计 `computeRecordStats`**：记录条数（旧合并行计 1）、涉及笔记数（规范化 `linkTarget` 去重）、净变化字数（只累加有合法 `stats.total` 的行）、`missingStatsCount`（缺统计行数）、已删除/封存/合并计数。概览在 `missingStatsCount > 0` 时注明「不含 N 条缺少统计的记录」。
-- **筛选**：`summarySource` 单选 `all | ai | local-fallback`（`ai` 只匹配有效 AI 摘要，包含新无前缀与旧 `AI 总结：`；`local-fallback` 值在 UI 标为「本地回退（含本地合并记录）」并同时包含 `local-fallback` 与 `local-merge`，无摘要的记录仅「全部」可见）；`statuses` 多选 `deleted | merged | sealed`，组内 OR；不同维度之间 AND（摘要来源、状态、来源笔记、搜索、指定日期）。`isMergedRecord` 以 `merge-` 标记前缀（或旧 `merged: true` 兼容）判定，仅在旧式合并行存在时命中，新写入不会产生。`normalizeHistoryFilters` 去重、规范化来源键与空值。
+- **筛选**：`statuses` 多选 `deleted | merged | sealed`，组内 OR；不同维度之间 AND（状态、来源笔记、搜索、指定日期）。AI 摘要、本地回退、旧本地合并与无摘要记录都进入同一时间线，摘要正文仍参与搜索语料。`isMergedRecord` 以 `merge-` 标记前缀（或旧 `merged: true` 兼容）判定，仅在旧式合并行存在时命中，新写入不会产生。`normalizeHistoryFilters` 去重、规范化来源键与空值。
 - **来源笔记**：`buildSourceRanking(items, 5)` 按规范化来源键聚合，显示别名或链接末段名，降序取前 5；排名基于所选范围（并只受 `dayKey` 限定，不受其他筛选影响），使侧栏选项不会因选中而消失；选中来源后按 `normalizedSourceKey` 精确匹配，即使不在前 5 也保留已选来源描述。
 - **搜索**：`searchText` 小写语料包含别名、链接目标、规范化路径、显示名、摘要正文、记录文件名、月记 baseName、月标签、完整路径以及记录日期 `dayKey`；`query = search.trim().toLowerCase()` 作为字面子串 `includes`（不是正则）；UI 输入 150ms 防抖（IME 组合输入期间不触发），`Enter` 立即应用，`Esc` 清空。
 - **分批**：`sliceTimelineForDisplay(groups, 30)` 按日期区块组顺序截取前 `limit` 条记录（可以截断在某组内，保留分组结构为前缀切片）；返回 `shownCount/totalCount/hasMore/remainingCount`；UI「加载更早记录 · 剩余 N 条」每次把可见上限 +30 并保留滚动；筛选、搜索、切换范围/周期或清空条件将上限重置为 30。
 - **打开行为**：卡片与时间按钮调用 `host.openRecordNote(targetPath, lineIndex, newTab)`；`main.openRecordNote` 用 `getLeaf(newTab ? "tab" : false)` 打开对应月记，源码模式将光标移到目标行并滚动，阅读模式用临时状态 `{line: lineIndex}` 尽力定位，定位失败只记录警告不阻断打开；`↗` 按钮调用 `openSourceNote` 并阻止冒泡，已删除来源禁用。`main.openPath` 复用同一逻辑供冲突弹窗打开目标。
-- **UI 结构**：窄屏单栏（概览在结果上方），宽度 ≥ 820px 时左侧 240px 粘性侧栏（概览 + 只读页脚）+ 右侧主栏（搜索、筛选摘要/清除、结果元信息、时间线、读取失败提示）；`ResizeObserver` 更新宽度档位。筛选清除芯片、状态筛选、摘要来源 radio、来源按钮、摘要展开/收起、分页按钮均带 focus key 保持键盘焦点；另有一个 `aria-live="polite"` 状态区播报当前显示条数。v1.3.1 的加载后重建与渲染兜底保留。
+- **UI 结构**：窄屏单栏（概览在结果上方），宽度 ≥ 820px 时左侧 240px 粘性侧栏（概览 + 只读页脚）+ 右侧主栏（搜索、筛选摘要/清除、结果元信息、时间线、读取失败提示）；`ResizeObserver` 更新宽度档位。筛选清除芯片、状态筛选、来源按钮、摘要展开/收起、分页按钮均带 focus key 保持键盘焦点；另有一个 `aria-live="polite"` 状态区播报当前显示条数。v1.3.1 的加载后重建与渲染兜底保留。
 
 ## 10. 阅读视图记录增强（v1.4.0）
 
