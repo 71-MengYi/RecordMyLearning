@@ -1,3 +1,8 @@
+import {
+  DEFAULT_INCLUDED_EXTENSIONS,
+  normalizeExtensionList
+} from "./core/extensions";
+
 export interface LedgerSettings {
   /** Vault-relative folder that receives periodic record notes. */
   destinationRoot: string;
@@ -5,6 +10,14 @@ export interface LedgerSettings {
   autoCommitHours: number | null;
   /** Vault-relative folder prefixes that are never tracked. */
   excludedFolders: string[];
+  /** File extensions (lowercase, including dot) whose files are tracked. */
+  includedExtensions: string[];
+  /**
+   * Saved excluded extensions. Exclusions are also implied for any extension
+   * absent from includedExtensions; this explicit list lets the selector keep
+   * a configured exclusion visible after every file of that type is deleted.
+   */
+  excludedExtensions: string[];
   showWordCount: boolean;
   showRatioBar: boolean;
   showAiSummary: boolean;
@@ -28,6 +41,8 @@ export const DEFAULT_SETTINGS: LedgerSettings = {
   destinationRoot: "变更记录",
   autoCommitHours: null,
   excludedFolders: [],
+  includedExtensions: [...DEFAULT_INCLUDED_EXTENSIONS],
+  excludedExtensions: [],
   showWordCount: true,
   showRatioBar: true,
   // D2: AI summaries are opt-in on fresh installs; existing saved values win.
@@ -95,10 +110,20 @@ export function normalizeSettings(raw: unknown): LedgerSettings {
     typeof timeout === "number" && Number.isFinite(timeout)
       ? Math.min(MAX_AI_TIMEOUT_SEC, Math.max(MIN_AI_TIMEOUT_SEC, Math.round(timeout)))
       : DEFAULT_SETTINGS.aiTimeoutSec;
+  const includedExtensions = normalizeExtensionList(
+    value.includedExtensions,
+    DEFAULT_SETTINGS.includedExtensions
+  );
+  const includedSet = new Set(includedExtensions);
+  const excludedExtensions = normalizeExtensionList(value.excludedExtensions, []).filter(
+    (extension) => !includedSet.has(extension)
+  );
   return {
     destinationRoot: asString(value.destinationRoot, DEFAULT_SETTINGS.destinationRoot).trim(),
     autoCommitHours: validHours,
     excludedFolders: normalizeExcludedFolders(value.excludedFolders),
+    includedExtensions,
+    excludedExtensions,
     showWordCount: asBoolean(value.showWordCount, DEFAULT_SETTINGS.showWordCount),
     showRatioBar: asBoolean(value.showRatioBar, DEFAULT_SETTINGS.showRatioBar),
     showAiSummary: asBoolean(value.showAiSummary, DEFAULT_SETTINGS.showAiSummary),

@@ -1,4 +1,5 @@
 import { formatTime } from "./time";
+import { extensionFromPath, isExtensionIncluded } from "./extensions";
 import type { LedgerSettings } from "../settings-model";
 
 /** Fixed monthly note template: `${destinationRoot}/YYYY-MM.md`. */
@@ -80,24 +81,57 @@ export function resolvePeriodicPath(
 export function displayNameFromPath(path: string): string {
   const normalized = normalizeVaultPath(path);
   const parts = normalized.split("/");
-  return (parts[parts.length - 1] ?? normalized).replace(/\.md$/i, "");
+  const base = parts[parts.length - 1] ?? normalized;
+  const extension = extensionFromPath(normalized);
+  return extension ? base.slice(0, base.length - extension.length) : base;
 }
 
 export function linkTargetFromPath(path: string): string {
   return normalizeVaultPath(path).replace(/\.md$/i, "");
 }
 
-export function isExcludedBySettings(path: string, settings: LedgerSettings): boolean {
+/** Automatic exclusions independent of user folder selections. */
+export function isAutoExcludedPath(
+  path: string,
+  settings: Pick<LedgerSettings, "destinationRoot">
+): boolean {
   const normalized = normalizeVaultPath(path);
   const root = normalizeVaultPath(settings.destinationRoot);
   if (root && (normalized === root || normalized.startsWith(`${root}/`))) return true;
-  if (normalized.startsWith(".obsidian/") || normalized.startsWith(".trash/")) return true;
+  if (
+    normalized === ".obsidian" ||
+    normalized.startsWith(".obsidian/") ||
+    normalized === ".trash" ||
+    normalized.startsWith(".trash/")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Automatic exclusions plus the user's excluded folders. */
+export function isPathExcludedBySettings(
+  path: string,
+  settings: Pick<LedgerSettings, "destinationRoot" | "excludedFolders">
+): boolean {
+  const normalized = normalizeVaultPath(path);
+  if (isAutoExcludedPath(normalized, settings)) return true;
   for (const folder of settings.excludedFolders) {
     const clean = normalizeVaultPath(folder);
     if (!clean) continue;
     if (normalized === clean || normalized.startsWith(`${clean}/`)) return true;
   }
   return false;
+}
+
+/**
+ * True when a file path is outside the configured recording scope: either
+ * auto/explicitly excluded by folder, or its extension is not included.
+ */
+export function isExcludedBySettings(path: string, settings: LedgerSettings): boolean {
+  const normalized = normalizeVaultPath(path);
+  if (isPathExcludedBySettings(normalized, settings)) return true;
+  return !isExtensionIncluded(normalized, settings.includedExtensions);
 }
 
 export function resolveConflictCopyPath(originalTargetPath: string, timestamp: number): string {

@@ -17,7 +17,8 @@ import {
   hasCommitLines,
   renderCommitBlock,
   renderCommitLines,
-  renderRatioBar
+  renderRatioBar,
+  wikilinkForNote
 } from "../src/core/render";
 import type { PendingNote, SummaryReason, SummaryRecord } from "../src/core/types";
 
@@ -375,5 +376,14 @@ describe("line markers and incremental target composition", () => {
 describe("diff stats sanity for note fixture", () => {
   it("counts the documented fixture accurately", () => {
     expect(diffStats("旧内容", "旧内容，新增说明。").added).toBe(6);
+  });
+});
+
+describe("wikilinks for tracked non-Markdown files", () => {
+  it("keeps non-Markdown extensions in the link target while using a clean alias", () => {
+    expect(wikilinkForNote("笔记/计划.md")).toBe("[[笔记/计划|计划]]");
+    expect(wikilinkForNote("画板/项目.canvas")).toBe("[[画板/项目.canvas|项目]]");
+    expect(wikilinkForNote("附件/说明.txt")).toBe("[[附件/说明.txt|说明]]");
+    expect(wikilinkForNote("目录/README")).toBe("[[目录/README|README]]");
   });
 });

@@ -52,6 +52,7 @@ import {
   type RecordGroup
 } from "./record-merge";
 import { styleOptionsFromSettings, type LedgerSettings } from "../settings-model";
+import { isLikelyBinaryExtension, isLikelyBinaryText } from "./scope";
 import type {
   CommitConflict,
   CommitOptions,
@@ -284,7 +285,7 @@ export class LedgerService {
 
   private isTrackableSource(path: string, at: number): boolean {
     const normalized = normalizeVaultPath(path);
-    if (!this.isMarkdown(normalized)) return false;
+    if (isLikelyBinaryExtension(normalized)) return false;
     const settings = this.getSettings();
     if (isExcludedBySettings(normalized, settings)) return false;
     const target = resolvePeriodicPath(settings, at);
@@ -359,16 +360,21 @@ export class LedgerService {
   }
 
   /**
-   * Establishes a clean baseline when a markdown note is opened. Existing
-   * pending diffs for the note are never overwritten.
+   * Establishes a clean baseline when a tracked file is opened. Existing
+   * pending diffs for the file are never overwritten; binary-looking content
+   * is ignored so non-text files never produce garbled text diffs.
    */
   async noteOpened(path: string, content: string): Promise<void> {
     await this.mutex.runExclusive(async () => {
       const normalized = normalizeVaultPath(path);
       const at = this.now();
-      if (!this.isMarkdown(normalized)) return;
+      if (isLikelyBinaryExtension(normalized)) return;
       if (this.pending.has(normalized)) return;
       if (!this.isTrackableSource(normalized, at)) {
+        this.cleanBaselines.delete(normalized);
+        return;
+      }
+      if (isLikelyBinaryText(content)) {
         this.cleanBaselines.delete(normalized);
         return;
       }
@@ -400,7 +406,7 @@ export class LedgerService {
       if (this.cleanBaselines.has(from)) {
         const baseline = this.cleanBaselines.get(from) ?? "";
         this.cleanBaselines.delete(from);
-        if (!this.pending.has(to) && this.isMarkdown(to)) {
+        if (!this.pending.has(to) && this.isTrackableSource(to, this.now())) {
           this.cleanBaselines.set(to, baseline);
         }
       }
@@ -428,7 +434,6 @@ export class LedgerService {
     await this.mutex.runExclusive(async () => {
       const normalized = normalizeVaultPath(path);
       const at = options.at ?? this.now();
-      if (!this.isMarkdown(normalized)) return;
       if (this.isCurrentTarget(normalized, at)) return;
       const hasPending = this.pending.has(normalized);
       if (!hasPending && !this.cleanBaselines.has(normalized)) return;
@@ -458,7 +463,7 @@ export class LedgerService {
     return this.mutex.runExclusive(async () => {
       const normalized = normalizeVaultPath(path);
       const at = options.at ?? this.now();
-      if (!this.isMarkdown(normalized)) return false;
+      if (isLikelyBinaryExtension(normalized)) return false;
       if (this.isCurrentTarget(normalized, at)) return false;
       const hasPending = this.pending.has(normalized);
       const baseline = this.cleanBaselines.get(normalized);
@@ -466,7 +471,9 @@ export class LedgerService {
       if (!hasPending && baseline === undefined) {
         if (!(await this.vault.exists(normalized))) return false;
         if (!this.isTrackableSource(normalized, at)) return false;
-        this.cleanBaselines.set(normalized, normalizeText(await this.vault.read(normalized)));
+        const initialContent = normalizeText(await this.vault.read(normalized));
+        if (isLikelyBinaryText(initialContent)) return false;
+        this.cleanBaselines.set(normalized, initialContent);
         return false;
       }
       if (!hasPending && !this.isTrackableSource(normalized, at)) {
@@ -476,6 +483,10 @@ export class LedgerService {
 
       const exists = await this.vault.exists(normalized);
       const content = exists ? normalizeText(await this.vault.read(normalized)) : "";
+      if (exists && isLikelyBinaryText(content)) {
+        if (!hasPending) this.cleanBaselines.delete(normalized);
+        return false;
+      }
       const external =
         options.external ?? !this.wasRecentlyEditedByUser(normalized, at);
       const changed = await this.applyContentLocked(normalized, content, {
@@ -575,10 +586,6 @@ export class LedgerService {
     const targetPath = target.ok ? target.path : undefined;
 
     for (const path of candidates) {
-      if (!this.isMarkdown(path)) {
-        this.cleanBaselines.delete(path);
-        continue;
-      }
       if (targetPath && path === targetPath) {
         if (!this.pending.has(path)) this.cleanBaselines.delete(path);
         continue;
@@ -593,8 +600,15 @@ export class LedgerService {
         content = normalizeText(await this.vault.read(path));
       }
 
-      if (!pendingState && isExcludedBySettings(path, settings)) {
+      if (
+        !pendingState &&
+        (isLikelyBinaryExtension(path) || isExcludedBySettings(path, settings))
+      ) {
         this.cleanBaselines.delete(path);
+        continue;
+      }
+      if (!isOverride && exists && isLikelyBinaryText(content)) {
+        if (!pendingState) this.cleanBaselines.delete(path);
         continue;
       }
 
@@ -1563,7 +1577,7 @@ export class LedgerService {
         const newPath = remap(oldPath);
         if (newPath === oldPath) continue;
         this.cleanBaselines.delete(oldPath);
-        if (!this.pending.has(newPath) && this.isMarkdown(newPath)) {
+        if (!this.pending.has(newPath) && this.isTrackableSource(newPath, this.now())) {
           this.cleanBaselines.set(newPath, text);
         }
         changed = true;
@@ -1579,6 +1593,25 @@ export class LedgerService {
       }
       if (targetsChanged) await this.saveTargetsSafe();
       if (changed || targetsChanged) this.notifyChanged();
+    });
+  }
+
+  /**
+   * Clears clean baselines for files outside the updated scope. Existing
+   * pending diffs are deliberately kept so changing scope never discards
+   * already-captured local changes.
+   */
+  async reconcileScope(): Promise<void> {
+    await this.mutex.runExclusive(async () => {
+      const at = this.now();
+      let changed = false;
+      for (const path of [...this.cleanBaselines.keys()]) {
+        if (this.pending.has(path)) continue;
+        if (this.isTrackableSource(path, at)) continue;
+        this.cleanBaselines.delete(path);
+        changed = true;
+      }
+      if (changed) this.notifyChanged();
     });
   }
 

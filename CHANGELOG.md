@@ -2,6 +2,34 @@
 
 Record My Learning 的版本变更记录。格式参考 Keep a Changelog，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)；仓库地址 <https://github.com/71-MengYi/RecordMyLearning>。安装包见各版本 GitHub Release 附件 `release/record-my-learning-X.Y.Z.zip`。
 
+## [未发布] - 2026-12-28
+
+记录范围选择器：可通过胶囊式拓展名选择器与可展开的文件夹树决定哪些文件进入记录。版本号仍为 v1.4.0（未升版本、未重新打包 `release/`）。
+
+### Added
+- **记录范围设置分区**：在 Obsidian 原生设置 → 第三方插件 → Record My Learning 中新增「记录范围」分区，位于「记录位置与周期笔记」之后；包含「拓展名」「文件夹」两张摘要卡与「设置拓展名」「打开文件夹树」两个入口。旧版折叠的「高级：排除目录」文本框移除，已有 `excludedFolders` 自动迁移为已排除文件夹。
+- **拓展名选择器**：从 Obsidian `Modal` 打开，自动读取当前仓库全部文件的拓展名；胶囊按内容自然换行（非等宽网格）；绿色=包含、红色=排除，单击切换；新出现且未配置的拓展名默认排除并显示「新」标记；文件删空后已保存的拓展名以 0 文件状态保留；支持搜索与空态。初始仅包含 `.md`，其余现有拓展名默认排除。
+- **文件夹文件树**：选择器可切换「文件夹」页签；显示当前仓库文件夹/文件树、空文件夹与记录根目录自动排除徽标。单击文件夹行只展开/收起（支持键盘 Enter/Space 与全部展开/收起）；鼠标悬浮/键盘聚焦时行尾出现红色「排除」胶囊，点击切换「排除 / 已排除」。父文件夹排除后整行红色，其下所有子文件夹与文件变淡并继承排除，不为子级提供单独排除按钮；已保存但当前不存在的排除路径仍会保留。**文件夹只做排除，默认全部包含，不做子级反向包含**。
+- **统一草稿提交**：选择器内点选只改草稿，底部「取消 / 保存」统一提交；关闭（含 Esc）或取消不写入；保存失败时保留弹窗并就地提示错误。
+- **纯模块**：新增 `src/core/extensions.ts`（扩展名提取/归一化/清单计数）、`src/core/scope.ts`（快照、拓展名合并与保存选择、文件树构建、父级排除汇总、二进制扩展/内容猜测）、`src/scope-vault.ts`（从 Obsidian Vault 读取扁平快照）、`src/ui/scope-modal.ts`（选择器 Modal）。
+
+### Changed
+- **设置模型**：`LedgerSettings` 新增 `includedExtensions`（默认 `[".md"]`）与 `excludedExtensions`（默认 `[]`），当前共 **12 个字段**；`normalizeSettings` 归一化为小写单点扩展名、去重排序，包含优先于排除，旧 `data.json` / 旧数据自动得到 `.md` 包含默认值；外部设置键级三方合并同步支持两个新数组。
+- **通用拓展名过滤**：`isExcludedBySettings` 现在同时检查自动排除目录（记录根目录、`.obsidian`、`.trash`）、`excludedFolders` 及其子目录与 `includedExtensions`；`paths.ts` 新增 `isAutoExcludedPath` / `isPathExcludedBySettings`，`displayNameFromPath` 支持任意扩展名显示名。`LedgerService` 不再硬编码只处理 `.md`，会追踪被包含的文本类文件（`.txt`/`.canvas`/`.excalidraw` 等）；重命名/删除/文件夹重命名沿用既有迁移语义。文件夹排除设置变更后，`reconcileScope()` 清理范围外的干净基线，但**不清空已捕获的待记录 diff**。
+- **基线、事件与二进制保护**：`main.ts` 在布局就绪、保存记录范围与外部设置变更后为非 `.md` 的已包含文件建立文本基线；`file-open` / `create` / `modify` / `delete` / `rename` 事件按新范围工作；对当前活动文件的 `modify` 记为本地编辑。已知二进制扩展（图片、PDF、音频视频、压缩包、Office 等）和文本嗅探发现 NUL / 大量替换字符或控制字符的内容不会生成 diff；选择器与设置说明均标注按文本内容记录。`.md` 仍保持打开时建立基线的原有行为。
+- **选择器弹窗样式**：新增 `.ncl-scope-modal` / `.ncl-scope-*` 样式（`src/ui/styles/modals.css` 追加）与设置页 `.ncl-settings-scope-*` 样式（`src/ui/styles/settings.css` 追加），并同步整合进根 `styles.css`；支持 Obsidian 主题变量、窄屏与减少动画。
+
+### Tests / Verification（2026-12-28 实际执行）
+- 类型检查：`tsc --noEmit` 0 错误。
+- 自动化测试：**16 个测试文件、340 个用例全部通过**（`vitest run --pool=threads`）。新增 `tests/extensions.test.ts`（5）、`tests/scope.test.ts`（14）；`tests/ledger.test.ts` 增至 60；`tests/settings-model.test.ts` 16、`tests/settings-merge.test.ts` 10、`tests/paths.test.ts` 10、`tests/render.test.ts` 19，其余文件数不变。
+- 临时 Chromium 夹具（实际 `src/ui/scope-modal.ts` + 生产 `styles.css` + mock Obsidian `Modal`/`setIcon`/DOM helper）：20 项检查通过（拓展名切换、保存返回完整互斥数组、文件夹展开/继承/悬浮胶囊/排除保存）；**模拟环境，不等同真实 Obsidian 实机**。交付的高保真预览原型另有 94 项交互检查（非插件源码）。
+- 构建：`dist/main.js` 已按当前源码重建，**317,866 字节**（banner 仍 `record-my-learning v1.4.0`，UTF-8 无 BOM + CRLF）。`release/` 未重建（仍是已发布 v1.4.0 旧包，不含本次功能）。
+
+### 已知未验收 / 说明
+- 真实 Obsidian 1.15 实机复验（设置页「记录范围」、真实 `Modal` 外观/焦点/键盘、Canvas/Excalidraw 等非 Markdown 文件实际追踪、Obsidian Sync 对外部设置与新增范围的实机行为）尚未执行。
+- 选中扩展名只对文本类文件生成字符级 diff；二进制文件即使被包含也不会产生记录。非 Markdown 文件首次纳入范围时由主进程建立文本基线，并在文件打开/创建时继续维护；处于非活动状态的外部写入仍按既有外部变化策略处理（不记录为本地编辑）。
+- 本次未升版本号；改动已提交到本地 `main` 分支，但尚未打 tag、推送或打包发布；`release/`、`docs/images/` 旧图未更新。
+
 ## [1.4.0] - 2026-12-25
 
 固定月度记录改造（破坏性变更）：按用户确认的新语义重做记录格式与回顾口径。记录固定写入 `<记录根目录>/YYYY-MM.md`，月记内每天一个二级标题 `## YYYY-MM-DD`，同一天的多次提交自动归到同一日期标题下且每条记录保持独立一行；删除路径模板设置与「合并当前记录文件记录」命令，旧版记录文件直接舍弃（不读取、不迁移、不自动删除）。

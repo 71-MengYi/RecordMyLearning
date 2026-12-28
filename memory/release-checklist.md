@@ -2,11 +2,12 @@
 title: 发布与文档维护清单
 when: 当修改源码/文档/版本号、准备打包发布或交接时
 tags: [发布, 文档, 检查清单]
-updated: 2026-12-25
-source: 2026-12-25 v1.4.0 发布流程（manifest.json、scripts/package.mjs、scripts/normalize-eol.mjs、CHANGELOG.md）
+updated: 2026-12-28
+source: 2026-12-25 v1.4.0 发布流程（manifest.json、scripts/package.mjs、scripts/normalize-eol.mjs、CHANGELOG.md）+ 2026-12-28 未发布记录范围改动状态
 ---
 
 ## 发布步骤
+0. **2026-12-28 当前未发布状态**：v1.4.0 已发布旧包之上存在已提交到本地 `main` 的「记录范围选择器」改动（设置字段 12 个、新增 `extensions.ts`/`scope.ts`/`scope-vault.ts`/`ui/scope-modal.ts` 与样式；未推送、未打 tag、未打包发布）；当前 `tsc --noEmit` 0 错误、**16 个测试文件 340 个用例**、`dist/main.js` **317,866 字节**（banner 仍 v1.4.0），`release/` **未重建**（仍是旧 v1.4.0 包，不含新功能），版本未升。准备发布新版本时必须先升版本/更新 banner 与元数据、按最新口径更新本文档的 count/尺寸、重新构建并运行 `scripts/package.mjs` 校验 zip。以下第 1–8 条中的 14 文件 302 用例、285,419 字节与 420,539 字节为 v1.4.0 发布时历史口径。
 1. 核对作者统一为 `Meng Yi`，版本以 `manifest.json`/`package.json` 为准（当前 **1.4.0**，`minAppVersion` 1.6.0）；命名必须区分**显示名** `manifest.name = Record My Learning`（各单词首字母大写、以空格分隔，与文件夹名不同）与**插件 id** `manifest.id = record-my-learning`（安装目录、包名、发布目录/zip、命令前缀与视图 id 均按 id）。当前 7 个命令（`merge-current-record-file` 已在 v1.4.0 移除；内部 `mergeCurrentRecordFile` 仅旧代码，无用户入口）。
 2. 升版本时同步：`manifest.json`（version/description 准确反映固定月度记录/每日标题/同日自动归并，不写合并命令/按模板）、`package.json`（version/description；不改 scripts/依赖）、`package-lock.json` 根版本（仅 `version` 与 `packages[""].version` 两行，不动依赖树——其中 `source-map-js` 等依赖的 `1.3.0` 不得改）、`versions.json` 保留旧条并新增 `"1.4.0": "1.6.0"`、`esbuild.config.mjs` banner（`record-my-learning v1.4.0`）、根 `CHANGELOG.md`、README、docs/guide.md、docs/DESIGN.md、docs/index.md、docs/PLAN.md 顶部两处状态、AGENTS 项目规则与 memory。`versions.json` 旧条（1.0.0–1.3.1）保留。
 3. 全部文本修改完成后先跑全量规范化（默认范围覆盖源码、测试、脚本、文档、配置、`styles.css`、`src/ui/styles` 片段、根 `CHANGELOG.md`、`memory/`，跳过 `release/`、`.tmp/`、`node_modules/`）：`<NODE> scripts/normalize-eol.mjs`（UTF-8 无 BOM + CRLF）。

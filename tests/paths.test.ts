@@ -3,7 +3,10 @@ import {
   MONTHLY_PERIOD_TEMPLATE,
   computeNextAutoDue,
   displayNameFromPath,
+  isAutoExcludedPath,
   isExcludedBySettings,
+  isPathExcludedBySettings,
+  linkTargetFromPath,
   resolveConflictCopyPath,
   resolvePeriodicPath,
   validateDestinationRoot
@@ -76,6 +79,12 @@ describe("fixed monthly periodic paths", () => {
       resolveConflictCopyPath("变更记录/2026-12.md", at(2026, 12, 25, 10, 2))
     ).toBe("变更记录/2026-12.冲突副本-20261225-100200.md");
     expect(displayNameFromPath("变更记录/2026-12.md")).toBe("2026-12");
+    expect(displayNameFromPath("画板/项目.canvas")).toBe("项目");
+    expect(displayNameFromPath("附件/图.PNG")).toBe("图");
+    expect(displayNameFromPath("README")).toBe("README");
+    expect(displayNameFromPath("目录/.gitignore")).toBe(".gitignore");
+    expect(linkTargetFromPath("笔记/计划.md")).toBe("笔记/计划");
+    expect(linkTargetFromPath("画板/项目.canvas")).toBe("画板/项目.canvas");
   });
 });
 
@@ -114,6 +123,29 @@ describe("settings and exclusions", () => {
     expect(isExcludedBySettings("归档/新/a.md", settings)).toBe(false);
     expect(isExcludedBySettings(".obsidian/plugins/a.md", settings)).toBe(true);
     expect(isExcludedBySettings("普通笔记.md", settings)).toBe(false);
+    expect(isAutoExcludedPath("变更记录", settings)).toBe(true);
+    expect(isAutoExcludedPath("变更记录/2026-12.md", settings)).toBe(true);
+    expect(isAutoExcludedPath(".obsidian/x", settings)).toBe(true);
+    expect(isPathExcludedBySettings("附件/图.png", settings)).toBe(false);
+  });
+
+  it("includes only listed extensions by default while folders still apply to included ones", () => {
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      excludedFolders: ["模板"],
+      includedExtensions: [".md", ".canvas"],
+      excludedExtensions: [".png"]
+    };
+    expect(isExcludedBySettings("笔记/计划.md", settings)).toBe(false);
+    expect(isExcludedBySettings("画板/项目.canvas", settings)).toBe(false);
+    expect(isExcludedBySettings("附件/图.png", settings)).toBe(true);
+    expect(isExcludedBySettings("附件/说明.txt", settings)).toBe(true);
+    expect(isExcludedBySettings("模板/画板.canvas", settings)).toBe(true);
+    expect(isExcludedBySettings("README", settings)).toBe(true);
+    expect(isPathExcludedBySettings("附件/图.png", settings)).toBe(false);
+    expect(
+      isExcludedBySettings("画板/项目.canvas", { ...settings, includedExtensions: [".md"] })
+    ).toBe(true);
   });
 
   it("computes next auto due from last run", () => {

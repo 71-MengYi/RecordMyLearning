@@ -11,10 +11,15 @@
 > - **固定月度记录模型**：目标路径固定为 `${destinationRoot}/YYYY-MM.md`（记录根目录直属，按提交时刻本地月份命名）；不再有可按日/周/月/季/年/自定义模板生成的周期文件。`MONTHLY_PERIOD_TEMPLATE = "YYYY-MM"` 固定。
 > - **每日标题与同日自动归并**：月记内每天一个 `## YYYY-MM-DD` 二级标题（按提交时刻本地日期），标题下空一行，再接原单行记录 `- HH:mm … %% ncl:<commitId>:<index> %%`。同一天多次提交都写入同一个日期标题下，每条记录保持独立一行，不折叠摘要、不生成旧式 merge 行。
 > - **写入算法 `create / append / modify`**：新文件 `vault.create`（日期标题 + 空行 + 记录行）；已有月记正常 `vault.append`（同日续写或追加新一天区块）；**只有异常/手工场景中当天标题之后还存在其它 `## YYYY-MM-DD` 日期标题（按位置判定）时**，才用 `vault.modify` 在当天区块末尾精确插入新记录行，保留其余字节、手写与换行风格。逻辑集中在纯模块 `src/core/monthly-note.ts`：`formatMonthKey`、`formatDayKey`、`dayHeadingLine`、`parseDayHeading`、`composeMonthlyNewContent`、`planMonthlyInsertion`。
-> - **路径/设置模型去模板**：`src/core/paths.ts` 的 `resolvePeriodicPath(settings, ts)` 只依赖 `destinationRoot` 并固定返回月记路径；删除 `validatePathTemplate` / `templatePreview` / `normalizeRelativeTemplate`。`LedgerSettings` 与 `DEFAULT_SETTINGS` 移除 `pathTemplate`，`normalizeSettings` 忽略旧字段，`settings-merge.ts` 只合并当前 10 个字段；`destinationRoot` 保留。设置页移除路径模板输入/预设/校验/预览，改为记录根目录 + 固定月记规则 + 只读预览（本月/下月路径、今日标题示例）+ 高级折叠的「排除目录」。
+> - **路径/设置模型去模板**：`src/core/paths.ts` 的 `resolvePeriodicPath(settings, ts)` 只依赖 `destinationRoot` 并固定返回月记路径；删除 `validatePathTemplate` / `templatePreview` / `normalizeRelativeTemplate`。`LedgerSettings` 与 `DEFAULT_SETTINGS` 移除 `pathTemplate`，`normalizeSettings` 忽略旧字段；`destinationRoot` 保留。设置页移除路径模板输入/预设/校验/预览，改为记录根目录 + 固定月记规则 + 只读预览（本月/下月路径、今日标题示例）。v1.4.0 当时另有高级折叠的「排除目录」；2026-12-28 未发布改动已将其替换为「记录范围」选择器，`settings-merge.ts` 合并当前 12 个字段（新增 `includedExtensions`、`excludedExtensions`）。
 > - **回顾模型重做**：`record-history.ts` 只把记录根目录直属 `YYYY-MM.md` 识别为 `month`（其余旧格式/副本/嵌套/未知文件一律 `unknown` 且被忽略、不读取、不展示、不计数）；`parseHistoryFile` 复用 `parseDayHeading`，仅把当月合法 `## YYYY-MM-DD` 标题下的有效记录行归属 `dayKey`；`buildActivityCounts` 按 `dayKey` 计数；`buildRecordTimeline` 按记录日期范围过滤（周/月/年/全部）、按日期区块 `targetPath#dayKey` 分组（显示 `YYYY-MM-DD · 周X`）；`ReviewView.listRootFiles` 只列根目录直属月记，周/月/年/全部与日格下钻均按记录日期；旧文件/副本/嵌套/未知文件忽略。
 > - **移除合并命令入口**：删除命令 `merge-current-record-file`（「合并当前记录文件记录」）及 `main.ts` 主入口处理函数与相关 UI 文案，当前共 **7 个命令**。内部 `LedgerService.mergeCurrentRecordFile`、`src/core/record-merge.ts` 的旧合并算法与 `ai.ts#mergeSummaries` 仅保留作非用户入口的旧代码（供历史回归与行解析复用），不得重新暴露。`record-merge.ts` 仍负责 `parseRecordLine`/`parseRecordFile`（供回顾/阅读解析），`ParsedRecordLine` 仅新增可选 `dayKey`；`render.ts#composeConflictCopyContent` 增加可选 `dayKey`，新冲突副本含日期标题，仍只读保留。
 > - **旧数据兼容策略**：旧记录文件舍弃（不读取、不迁移、不展示、不计入回顾/活跃，**不自动删除磁盘旧文件**）；旧 `data.json#pathTemplate` 忽略且不写回；`destinationRoot` 保留；本地 pending/targets/runtime 结构未改，旧 pending 仍可提交到固定月记，旧 targets 条目保留无害。
+
+> **2026-12-28 未发布改动：记录范围选择器（v1.4.0 未升版本）**
+> - **设置模型**：`LedgerSettings` 新增 `includedExtensions`（默认 `[".md"]`）与 `excludedExtensions`（默认 `[]`），共 12 个字段；旧 `data.json` 缺这两个字段时默认仅包含 `.md`。选择器保存同时写回互斥的包含/排除完整列表与 `excludedFolders`；外部设置键级三方合并同步覆盖新数组。
+> - **过滤与追踪**：`extensions.ts` 负责扩展名提取/归一化/计数；`paths.ts#isExcludedBySettings` 同时检查自动排除目录、`excludedFolders` 继承与 `includedExtensions`。`LedgerService` 不再硬编码 `.md`，被包含的文本类文件可生成字符级 diff；`reconcileScope()` 清理范围外干净基线但不清 pending；二进制扩展与二进制样文本不生成 diff。
+> - **界面**：Obsidian 原生设置页新增「记录范围」分区（摘要卡 + 两入口），点击打开 `src/ui/scope-modal.ts#RecordScopeModal`；旧「高级：排除目录」文本框移除，旧 `excludedFolders` 自动迁移。拓展名以自然换行的绿/红胶囊显示；文件夹树默认折叠、悬浮显示红色排除胶囊、父级排除向下继承变淡、不做子级反向包含。来源仓库数据由 `scope-vault.ts` 读取。
 
 ## 1. 核心原则
 
@@ -26,7 +31,7 @@
 6. **重复执行安全**：每个提交的每一行带唯一 `%% ncl:<commitId>:<index> %%` 行尾标记，清理失败后的重放不会重复追加/插入。
 7. **展示层只读**：记录面板、回顾视图、阅读增强只读取本机状态或笔记，不写文件、不调用 AI、不联网、不新增存储。记录面板的动作全部通过宿主接口交给服务层；回顾视图只在内存中缓存；阅读增强只添加 CSS 类与 `data-ncl-*` 属性。
 8. **记录行格式保持 D4，月记文档结构在 v1.4.0 变化**：成功 AI 摘要不再写「AI 总结：」前缀；本地回退保留标签；旧 `AI 总结：`/旧 `本地合并（原因）：` 行只读兼容不改写。v1.4.0 在记录行之外新增固定月记与每日二级标题结构，这是 v1.1 以来最大的格式变更；旧版按日/周/月/季/年/自定义模板文件直接舍弃，不兼容读取、不迁移、不自动删除。
-9. **D5 数据归属不可越界**：设备本机数据（pending/targets/runtime/密钥）只在本机；`data.json` 只放跨设备设置（10 个字段，无 `pathTemplate`）；月记只按上述规则写入/校验/保留；冲突副本只读保留；真实双端 Sync 验收完成前不宣称兼容 Sync（见第 11 节）。
+9. **D5 数据归属不可越界**：设备本机数据（pending/targets/runtime/密钥）只在本机；`data.json` 只放跨设备设置（12 个字段，无 `pathTemplate`；含 `includedExtensions`、`excludedExtensions`）；月记只按上述规则写入/校验/保留；冲突副本只读保留；真实双端 Sync 验收完成前不宣称兼容 Sync（见第 11 节）。
 10. **固定格式不可配置成模板**：禁止再提供路径模板设置、预设、token 帮助、校验或模板 UI；`LedgerSettings.pathTemplate` 已从类型、默认值与外部合并中移除，旧 `data.json` 中该字段被忽略且不写回。回顾只认记录根目录直属 `YYYY-MM.md` 与当月合法 `## YYYY-MM-DD` 标题下的记录。
 
 ## 2. 数据模型
@@ -72,7 +77,7 @@ targets[targetPath] = {
 
 ### 本地目录为何不参与 Obsidian Sync
 
-Obsidian Sync 在开启「已安装的社区插件」时只处理插件顶层四个文件 `manifest.json`、`main.js`、`styles.css`、`data.json`；子目录、临时文件、点文件不会同步。`local/` 是 `record-my-learning/` 的普通子目录，所有 pending、校验状态、运行状态都放在这里。`data.json` 只保存 10 个跨设备设置字段（`destinationRoot`、`autoCommitHours`、`excludedFolders`、`showWordCount`、`showRatioBar`、`showAiSummary`、`aiBaseUrl`、`aiModel`、`aiTimeoutSec`、`onboardingDismissed`），已不再有 `pathTemplate`；旧数据中的该字段被 `normalizeSettings` 忽略且不会写回。API Key 不写入 `data.json`，而是用 `app.secretStorage`（旧版回退 `local/secrets.json`）。v1.3 的回顾缓存与记录面板最近结果只在内存中，不落盘、不进 `data.json`。旧版记录文件不放在 `local/`，而是仓库记录目录内的旧 Markdown，v1.4.0 舍弃它们但**不自动删除**。数据归属完整表见 §11.1。
+Obsidian Sync 在开启「已安装的社区插件」时只处理插件顶层四个文件 `manifest.json`、`main.js`、`styles.css`、`data.json`；子目录、临时文件、点文件不会同步。`local/` 是 `record-my-learning/` 的普通子目录，所有 pending、校验状态、运行状态都放在这里。`data.json` 只保存 12 个跨设备设置字段（`destinationRoot`、`autoCommitHours`、`excludedFolders`、`includedExtensions`、`excludedExtensions`、`showWordCount`、`showRatioBar`、`showAiSummary`、`aiBaseUrl`、`aiModel`、`aiTimeoutSec`、`onboardingDismissed`），已不再有 `pathTemplate`；旧数据中的该字段被 `normalizeSettings` 忽略且不会写回。API Key 不写入 `data.json`，而是用 `app.secretStorage`（旧版回退 `local/secrets.json`）。v1.3 的回顾缓存与记录面板最近结果只在内存中，不落盘、不进 `data.json`。旧版记录文件不放在 `local/`，而是仓库记录目录内的旧 Markdown，v1.4.0 舍弃它们但**不自动删除**。数据归属完整表见 §11.1。
 
 ## 3. 从编辑到提交
 
@@ -237,6 +242,24 @@ Obsidian Sync 在开启「已安装的社区插件」时只处理插件顶层四
 
 - 旧的 `composeNewTargetContent(lines)` / `composeAppendPayload(existingRaw, lines)` 仍在 `render.ts` 保留供内部旧函数/旧合并测试使用，但 **ledger 的新月记写入不再调用它们**；不要把它们误认为 v1.4.0 新目标的格式（新目标必须带日期标题与空行）。
 
+### 3.8 记录范围与通用拓展名（2026-12-28 未发布）
+
+- **纯模型分层**：
+  - `src/core/extensions.ts`：`extensionFromPath`（取最后一段扩展名并小写，忽略 dotfile/无扩展名）、`normalizeExtension` / `normalizeExtensionList`（单前导点、小写、去重排序、非法 token 过滤）、`isExtensionIncluded`、`countExtensionsFromPaths`。
+  - `src/core/scope.ts`：`createScopeVaultSnapshot`（从文件/目录扁平列表生成拓展名计数与树，剔除 `.obsidian`/`.trash`）、`buildExtensionScopeEntries`（将当前仓库计数与已保存的包含/排除列表合并；当前存在但未出现在任一保存列表的拓展名为 `isNew` 且默认排除；已保存但已无文件的拓展名以 `count: 0` 保留）、`buildExtensionScopeSelection`（由草稿生成互斥、排序的完整包含/排除列表）、`buildVaultScopeTree`（文件夹优先自然排序、保留空文件夹与根文件、隐式创建父目录、去重）、`summarizeExcludedFolders`（折叠父子排除为顶层根、计算可见继承子项数、保留已不存在于树中的保存路径）、`isLikelyBinaryExtension` / `isLikelyBinaryText`。
+  - `src/scope-vault.ts`：通过 `app.vault.getAllLoadedFiles()` 读取 `TFile` / `TFolder` 的扁平路径并调用快照构造器；仅依赖 `obsidian` 类型，不进入 Vitest 导入链。
+  - `src/ui/scope-modal.ts#RecordScopeModal extends Modal`：读取快照与克隆设置，构造草稿（`includedState`、`draftExcludedFolders`、`expandedFolders`），不改写设置直到点击「保存」并 `await onSave(selection)` 成功；取消、右上角关闭与 Esc 走 Obsidian `close()` 不写入。
+- **设置模型与持久化**：`includedExtensions` 默认 `[".md"]`，`excludedExtensions` 默认 `[]`；`normalizeSettings` 中缺失/非数组回退默认，显式 `[]` 保留（表示一个都不包含）；归一化小写单点、去重排序，两个列表重叠时包含优先。判定是否包含只看 `includedExtensions`（未列出即排除），`excludedExtensions` 用于保存选择器里显式排除的集合，使文件删空后仍能保留。`settings-merge.ts` 的克隆/相等/原地应用/三方合并覆盖两个新数组。`RecordScopeModal` 保存结果由 `main.ts#updateScopeSettings` 再归一化后 `saveSettings()` 写入。
+- **筛选判定**：`paths.ts` 拆分 `isAutoExcludedPath`（记录根目录及其子路径、`.obsidian`、`.trash`）、`isPathExcludedBySettings`（自动排除 + `excludedFolders` 及其子路径）、`isExcludedBySettings`（路径排除或拓展名未包含）。`displayNameFromPath` 现在剥离任意尾部扩展名作为别名；`linkTargetFromPath` 仍只剥离 `.md`，因此非 Markdown 记录链接为 `[[path/file.canvas|file]]` 形式，`parseRecordLine`/回顾可原样解析。
+- **Ledger 通用化**：`LedgerService` 的 `isTrackableSource`、`noteOpened`、`noteRenamed`、`noteDeleted`、`capturePath`、`finalizeCapturesLocked`、`folderRenamed`、`reconcileScope` 已去除“仅 `.md`”的硬编码，统一按当前设置的范围与二进制保护判定。`reconcileScope()` 只清理 `cleanBaselines` 中不再可追踪且无 pending 的条目，已捕获 pending 始终保留。`mergeCurrentRecordFileLocked` 仍只接受 Markdown 记录文件（记录格式本身固定为 Markdown）。
+- **基线、事件与本地/外部判定**：
+  - `.md` 仍由打开/创建的 Markdown 视图建立基线；保存范围后重新调用 `trackOpenMarkdownViews()` 并为非 `.md` 的已包含文本文件调用 `primeNonMarkdownBaselines()`（最多 4 路并发读取、`noteOpened` 幂等，已有基线不覆盖）。布局就绪与外部设置合并改变范围时也执行相同的 `reconcileScope` + 重建立基线流程。
+  - `file-open`、`create` 对任一处于范围内且非二进制的 `TFile` 调用 `trackOpenedFile` / `handleFileCreated`；`modify` 对处于范围内的非二进制文件调度 1.2s 防抖捕获；如果修改的是 `workspace.getActiveFile()` 当前文件，则调用 `markLocalEdit` 作为本地编辑线索（Markdown 仍由 `editor-change` 提供活动时间）。非活动文件的写入按既有外部变化策略处理。`delete` 对所有 `TFile` 调用 `noteDeleted`（服务内部按 pending/baseline 过滤），`rename` 对所有 `TFile` 调用 `noteRenamed`，`folderRenamed` 与新路径的 `isTrackableSource` 判断迁移基线。
+  - `recordCurrentNote` 在没有 MarkdownView 时回退到 `getActiveFile()` 并检查范围；范围内非 Markdown 文件使用磁盘内容（无 editorOverride）提交当前路径。
+- **二进制保护**：`isLikelyBinaryExtension` 覆盖常见图片、PDF、音视频、压缩包、字体、可执行文件、Office/电子书数据库后缀；服务层对 `.png` 等即使被包含也返回 false；对文本读取结果再用 `isLikelyBinaryText`（NUL、U+FFFD 或控制字符占比超过 2%）判定，命中时清理无 pending 基线并跳过捕获。这样避免选择器列出所有拓展名后，把二进制文件当 UTF-8 生成乱码 diff 或发给 AI。
+- **弹窗 DOM 与交互**：标题/页签/主体/页脚四段结构；拓展名面板含图例、搜索、计数 meta、`role="group"` 胶囊列表、空态与保留提示；文件夹面板含图例、全部展开/收起、树（`role="tree"`/`treeitem`、`aria-expanded`）、`--ncl-depth` 缩进、自动排除徽标与常驻/悬浮排除按钮；每次重绘保存 `scrollTop` 并尽量恢复焦点。页脚左侧汇总随当前页签/草稿更新；保存失败显示 `role="alert"` 错误且不关闭弹窗；保存中禁用按钮并标记 `aria-busy`。
+- **样式**：`src/ui/styles/modals.css` 末尾追加 `.ncl-scope-modal` 全套样式（复用 `.ncl-scope` token 集，绿/红状态色为语义常量，主题变量做表面/文本/边框回退），`settings.css` 末尾追加 `.ncl-settings-scope-*` 摘要卡样式；根 `styles.css` 末尾同步同样两块（带 `scope selector additions` 注释）。选择器/设置页的图标仍由 `setIcon` 注入，测试夹具的 mock 只是占位。
+
 ## 4. 冲突分类与恢复
 
 | `kind` | 触发条件 | 默认动作 | 用户可选 |
@@ -332,7 +355,10 @@ Obsidian Sync 在开启「已安装的社区插件」时只处理插件顶层四
 | 模块 | 职责 | 运行时依赖 |
 | --- | --- | --- |
 | `src/core/monthly-note.ts` | **v1.4.0 新增纯模块**：固定月记纯函数 `MONTHLY_PERIOD_TEMPLATE`、`formatMonthKey`、`formatDayKey`、`dayHeadingLine`、`parseDayHeading`、`composeMonthlyNewContent`、`planMonthlyInsertion`（append/modify 计划，保留字节/EOL） | 无运行时 `obsidian`（可进 Vitest） |
-| `src/core/paths.ts` | `resolvePeriodicPath(settings, ts)` 固定返回 `${root}/YYYY-MM.md`；根目录校验、排除判断、冲突副本命名、时间显示辅助；已移除模板解析/校验/预览 | 无运行时 `obsidian`（可进 Vitest） |
+| `src/core/extensions.ts` | **2026-12-28 新增纯模块**：拓展名提取、归一化列表、包含判断、清单计数 | 无运行时 `obsidian`（可进 Vitest） |
+| `src/core/scope.ts` | **2026-12-28 新增纯模块**：范围快照、拓展名条目合并/保存选择/统计、文件树构建、排除继承汇总、二进制扩展与文本嗅探 | 无运行时 `obsidian`（可进 Vitest） |
+| `src/scope-vault.ts` | **2026-12-28 新增**：从 Obsidian Vault 收集文件/文件夹扁平列表生成范围快照 | `obsidian`（TFile/TFolder/App） |
+| `src/core/paths.ts` | `resolvePeriodicPath(settings, ts)` 固定返回 `${root}/YYYY-MM.md`；根目录校验、自动/目录/拓展名排除判断、任意拓展名显示名、冲突副本命名、时间显示辅助；已移除模板解析/校验/预览 | 无运行时 `obsidian`（可进 Vitest） |
 | `src/core/ledger.ts` | 暂存/提交/月记写入（create/append/modify）/校验/冲突解决/副本/幂等/自动运行状态/`discardPending`；内部保留旧 `mergeCurrentRecordFile`（无命令入口） | 无运行时 `obsidian`（可进 Vitest） |
 | `src/core/render.ts` | 单行记录/旧合并行渲染（D4）、三色比例条、行尾标记、`composeConflictCopyContent`（可含每日标题）、旧 `composeNewTargetContent`/`composeAppendPayload`（内部旧代码保留） | 无运行时 `obsidian` |
 | `src/core/record-merge.ts` | `parseRecordLine` / `parseRecordFile`（D4、`merged`、可选 `dayKey`）供回顾/阅读解析；旧合并分组/聚合/替换算法作为内部旧代码保留 | 无运行时 `obsidian`（可进 Vitest） |
@@ -341,15 +367,16 @@ Obsidian Sync 在开启「已安装的社区插件」时只处理插件顶层四
 | `src/ui/review-view.ts` | 主工作区只读 `ReviewView extends ItemView`，`REVIEW_VIEW_TYPE = "record-my-learning-review"`；只列根目录直属月记；导出 `ReviewViewHost` | `obsidian` |
 | `src/core/record-history.ts` | 回顾纯模型：只识别根目录直属月记；每日标题归属 `dayKey`、按记录日期范围过滤、日期区块分组、活跃日历、时间线/筛选/搜索/统计/分批 | 无运行时 `obsidian`（可进 Vitest） |
 | `src/ui/reading-view.ts` | `registerReadingEnhancer(plugin)` 注册 Markdown 后处理器；只加类/属性、可安全回退 | `obsidian`（Plugin / MarkdownPostProcessorContext） |
+| `src/ui/scope-modal.ts` | **2026-12-28 新增**：`RecordScopeModal extends Modal`；拓展名胶囊/搜索/空态、文件夹树/折叠/继承/悬浮排除胶囊、草稿保存与取消 | `obsidian`（Modal / setIcon / App） |
 | `src/core/reading-model.ts` | 阅读增强纯模型：记录行元数据、源码行分类、保守映射、类名/属性（旧合并行只读识别） | 无运行时 `obsidian`（可进 Vitest） |
-| `src/settings-tab.ts` / `src/modals.ts` | 设置页（引导、概览、五分区、固定月记只读预览、排除目录、外部刷新保护）/ 冲突与确认弹窗 | `obsidian` |
-| `src/settings-merge.ts` | 外部设置键级三方合并纯函数（`cloneSettings` / `settingsEqual` / `applySettingsInPlace` / `mergeExternalSettings`；10 个字段，无 `pathTemplate`） | 无运行时 `obsidian`（可进 Vitest） |
-| `src/settings-model.ts` | `LedgerSettings`、`DEFAULT_SETTINGS`、`normalizeSettings`（D2 默认、引导兼容、移除/忽略 `pathTemplate`） | 无运行时 `obsidian`（可进 Vitest） |
+| `src/settings-tab.ts` / `src/modals.ts` | 设置页（引导、概览、六分区、固定月记只读预览、记录范围摘要与选择器入口、外部刷新保护）/ 冲突与确认弹窗 | `obsidian` |
+| `src/settings-merge.ts` | 外部设置键级三方合并纯函数（`cloneSettings` / `settingsEqual` / `applySettingsInPlace` / `mergeExternalSettings`；12 个字段，三个字符串数组均深拷贝，无 `pathTemplate`） | 无运行时 `obsidian`（可进 Vitest） |
+| `src/settings-model.ts` | `LedgerSettings`、`DEFAULT_SETTINGS`、`normalizeSettings`（D2 默认、引导兼容、移除/忽略 `pathTemplate`、包含/排除拓展名归一化） | 无运行时 `obsidian`（可进 Vitest） |
 | `src/core/ai.ts` | OpenAI 兼容提交摘要与连接测试；内部旧 `mergeSummaries`（无用户入口） | 无运行时 `obsidian`（可进 Vitest） |
-| `src/ui/styles/*.css` | 模块化样式片段：`00-tokens`、`panel`、`review`、`settings`、`modals`、`reading`（均以 `.ncl-*` 作用域、Obsidian 主题变量与 `--ncl-*` 语义 token） | 无 |
+| `src/ui/styles/*.css` | 模块化样式片段：`00-tokens`、`panel`、`review`、`settings`、`modals`、`reading`（均以 `.ncl-*` 作用域、Obsidian 主题变量与 `--ncl-*` 语义 token；新版范围选择器样式追加在 `modals.css`、摘要样式追加在 `settings.css`） | 无 |
 | 根 `styles.css` | 插件运行时唯一加载的样式表：由 CSS 集成者把片段与状态栏/功能区等基础规则按节（01–09）**人工整合**进根文件，**没有**构建脚本自动拼接；修改片段后必须同步根文件，`scripts/normalize-eol.mjs` 同时覆盖两者 | 无 |
 
-- 纯模型（`monthly-note.ts`、`paths.ts`、`panel-model.ts`、`record-history.ts`、`reading-model.ts`、`settings-merge.ts`、`settings-model.ts`、`ledger.ts`、`render.ts`、`record-merge.ts`、`ai.ts` 等）不得运行时 import `obsidian`，因为 `tests/obsidian-stub.ts` 只导出 `moment`；依赖 `ItemView` / `MarkdownView` / `Plugin` 的 UI 文件不直接进入 Vitest 导入链。
+- 纯模型（`monthly-note.ts`、`extensions.ts`、`scope.ts`、`paths.ts`、`panel-model.ts`、`record-history.ts`、`reading-model.ts`、`settings-merge.ts`、`settings-model.ts`、`ledger.ts`、`render.ts`、`record-merge.ts`、`ai.ts` 等）不得运行时 import `obsidian`，因为 `tests/obsidian-stub.ts` 只导出 `moment`；依赖 `ItemView` / `MarkdownView` / `Modal` / `Plugin` 的 UI 文件不直接进入 Vitest 导入链（`scope-vault.ts`、`ui/scope-modal.ts` 属于此类）。
 - DOM 构建统一用 `createEl` / `createDiv` / `createSpan` / `textContent`、`text` 属性；仅 `renderRatioBar()` 生成的受控 HTML（数字统计与内联样式）允许用于比例条容器。
 - 所有动画/过渡仅使用 `--ncl-transition`，在 `prefers-reduced-motion: reduce` 下置 0；可交互元素具备 `:focus-visible` 与禁用态；不重绘 Obsidian 全局元素。
 
@@ -367,21 +394,23 @@ Obsidian Sync 在开启「已安装的社区插件」时只处理插件顶层四
 
 ### 8.3 设置页、首次引导与外部刷新（`settings-tab.ts`）
 
-- 页面结构：标题/简介 → 引导卡容器 → 状态概览卡容器 → 「记录位置与周期笔记」「什么时候记录」「记录成什么样」「AI 总结（可选）」「数据与多端同步」→ 页脚快捷入口提示。各区域经 `safeRender` 错误隔离，另有状态兜底与渲染诊断摘要。使用 Obsidian 原生 `Setting` 组件，保留设置搜索可发现性。
+- 页面结构：标题/简介 → 引导卡容器 → 状态概览卡容器 → 「记录位置与周期笔记」「记录范围」（2026-12-28 新增）「什么时候记录」「记录成什么样」「AI 总结（可选）」「数据与多端同步」→ 页脚快捷入口提示。各区域经 `safeRender` 错误隔离，另有状态兜底与渲染诊断摘要。使用 Obsidian 原生 `Setting` 组件，保留设置搜索可发现性。
 - **首次引导**：仅当 `settings.onboardingDismissed === false` 渲染「三步开始使用」卡：① 确认记录位置（显示按当前提交日期确定的固定月度笔记 `YYYY-MM.md`，说明每月固定一篇、想换记录目录可在下方修改、每日标题与同日自动归并规则固定）；② 修改笔记并到记录面板看预览；③ 点击「记录全部」。右上角 `×`/「知道了」调用 `saveSettings()` 持久化 `onboardingDismissed: true`，保存失败时回滚为 `false` 并显示错误。`normalizeSettings` 对任何已有键的旧 `data.json` 在缺字段时归一化为 `true`（升级不打扰），显式布尔值保留，空/非对象输入为新装 `false`。
-- **「记录位置与周期笔记」分区（v1.4.0 重写）**：分区导语说明固定月度日标题格式、不再支持自定义路径模板；**记录根目录** `Setting` 输入（`validateDestinationRoot` 即时校验、`errorEl` 显示错误、输入框 `is-invalid`/`aria-invalid`、`aria-label`、约 300ms 防抖保存）；只读「固定月记预览（示例数据）」`previewEl`，正常时四行：本月月记、下月月记、每日标题示例、同日再次记录；无效时标题变为「路径预览（当前配置无效）」并提示修正根目录；预览每次更新后调用 `safeRender("当前状态"…)` / `safeRender("首次引导"…)` 刷新概览与引导；固定月记规则说明列表（每月一篇、每日标题、同日自动归并、旧版文件不读不删）；`<details>` 折叠「高级：排除目录」内为 `TextArea`（每行一个目录，`parseExcludedFoldersText` 归一化、300ms 防抖保存、`inputEl.addClass("ncl-settings-input", "ncl-settings-textarea")` 分开传参）与说明。**无模板输入框、无预设按钮、无 token 帮助、无模板校验/预览代码**；输入 `addClass` 仍遵守单 token 分参。
+- **「记录位置与周期笔记」分区（v1.4.0 重写；2026-12-28 移除排除目录文本框）**：分区导语说明固定月度日标题格式、不再支持自定义路径模板；**记录根目录** `Setting` 输入（`validateDestinationRoot` 即时校验、`errorEl` 显示错误、输入框 `is-invalid`/`aria-invalid`、`aria-label`、约 300ms 防抖保存）；只读「固定月记预览（示例数据）」`previewEl`，正常时四行：本月月记、下月月记、每日标题示例、同日再次记录；无效时标题变为「路径预览（当前配置无效）」并提示修正根目录；预览每次更新后调用 `safeRender("当前状态"…)` / `safeRender("首次引导"…)` 刷新概览与引导；固定月记规则说明列表（每月一篇、每日标题、同日自动归并、旧版文件不读不删）；末尾提示哪些文件参与记录改由下方「记录范围」设置。**无模板输入框、无预设按钮、无 token 帮助、无模板校验/预览代码；不再有 `<details>` 排除目录或文本域**；输入 `addClass` 仍遵守单 token 分参。
+- **「记录范围」分区（2026-12-28 未发布）**：`scopeHost` 独立容器，`renderScopeSection()` 通过 `safeRender("记录范围")` 渲染并在保存后由 `refreshScopeSection()` 局部重绘。先读 `collectScopeVaultSnapshot(this.app)` 生成当前计数/树（异常时退回空快照并显示读取告警，不阻断整页），再基于已保存设置构建摘要：拓展名卡显示「共 N 种」与最多 4 个绿色包含胶囊、3 个红色排除胶囊及「+N」「包含 X · 排除 Y」；文件夹卡显示「全部包含 / 已排除 N 个」、最多 3 个红色文件夹名与继承计数；底部说明「已保存的拓展名不会因为文件被删空而丢失」与需点保存生效。两个按钮分别调用 `openScopeSelector("extensions" | "folders")`，用最新快照与 `cloneSettings(settings)` 创建 `RecordScopeModal`；`onSave` 调用 `plugin.updateScopeSettings(selection)` 后 `refreshScopeSection()`。外部设置刷新（含保留输入分支）会重绘该只读摘要区域，不修改其他输入框。
 - **实时状态**：概览卡与「数据与多端同步」状态卡通过 `renderOverview` / `renderDataStatus` / `refreshAutoInfo` 局部刷新；`refreshSettingsTabIfOpen()` 在插件提交/丢弃/冲突解决/自动记录后调用：有未保存输入时只刷新状态区（`refreshAfterExternalSettingsChange({preserveLocalInput:true})`），否则 `display()` 重绘。
-- **保存与防抖**：根目录/排除目录/AI 字段等文本输入 300ms 防抖保存；样式开关与关闭引导立即调用 `saveSettings()`；API Key 500ms 防抖写入密钥存储（`ApiKeyStore`），不写 `data.json`；自动小时数输入 650ms 防抖并校验（不合法不保存）；失焦/离开/重绘前 `flushPending()` 落盘。`hasPendingLocalEdits()` 汇报任一防抖计时器未落盘（`saveTimer` / `secretTimer` / `autoTimer`）。
+- **保存与防抖**：根目录/AI 字段等文本输入 300ms 防抖保存；样式开关与关闭引导立即调用 `saveSettings()`；API Key 500ms 防抖写入密钥存储（`ApiKeyStore`），不写 `data.json`；自动小时数输入 650ms 防抖并校验（不合法不保存）；失焦/离开/重绘前 `flushPending()` 落盘；「记录范围」选择器由 `RecordScopeModal` 点「保存」时立即调用 `plugin.updateScopeSettings()` 写入（取消/关闭不写入）。`hasPendingLocalEdits()` 汇报任一防抖计时器未落盘（`saveTimer` / `secretTimer` / `autoTimer`）。
 - **样式预览**：`updateStylePreview` 是独立 DOM 构建，但使用与真实渲染相同的统计/百分比/比例条数学与 D4 摘要格式：AI 关闭时显示无摘要样例并提示默认关闭；配置完整且无测试失败时展示无前缀 AI 成功样例；未配置/格式无效/测试失败时展示带原因的 `本地回退（…）` 样例，不把回退伪装成 AI。
 - **AI 设置**：`computeBaseAiState` 计算 off / checking-key / unconfigured（缺字段/缺 Key/非法 URL）/ ready；连接测试使用 `OpenAiCompatibleSummarizer.testConnection`（16 token 极短请求，不发送笔记）；测试状态变化时清理旧测试结果并局部更新徽标与预览。隐私说明明确只发统计、笔记名与截断 diff；Key 只在本机。内部旧合并摘要能力不在 UI 暴露。
 - **数据与多端同步**：本机待记录状态卡、打开面板/回顾/刷新状态/清空待记录按钮、折叠的同步边界与两类副本说明、单文件限制提示更新为按月存放在 `YYYY-MM.md`，单月接近上限（约超过 4 MB）建议手动归档或整理已有记录（静态文字，无实时检测）。
-- **外部设置刷新**：`refreshAfterExternalSettingsChange({preserveLocalInput})`：保留输入时只刷新自动信息、概览、引导、数据状态、样式预览、AI 状态；否则整页 `display()`。不主动保存或覆盖用户输入。
+- **外部设置刷新**：`refreshAfterExternalSettingsChange({preserveLocalInput})`：保留输入时只刷新自动信息、概览、引导、数据状态、样式预览、AI 状态与记录范围摘要；否则整页 `display()`。不主动保存或覆盖用户输入。
 
-### 8.4 弹窗（`modals.ts`）
+### 8.4 弹窗（`modals.ts` 与 `ui/scope-modal.ts`）
 
 - 保持导出 `ConflictModalInfo`、`ConflictModalHost`（`getConflictInfo`、`resolveConflict`，可选 `openPath`）、`ConflictModal`、`ConfirmModalOptions`、`ConfirmModal`。
 - `ConflictModal`：将 `target-drift` / `target-missing` / `target-unstable` / `verify-failed` / `write-failed` 映射为人话标题与原因，保留原始细节作次要说明；展示目标路径（或「当前不存在」）、发生时间、本地保留数量与字数及「已保留」徽标、可聚焦滚动的完整待记录路径列表；两个选择卡片「追加到最新笔记（推荐）」「另存为副本」带后果说明（追加模式按固定月记写入，副本含日期标题）；弱化的「稍后处理」只关窗；「打开目标笔记」支持 Ctrl/Cmd 新标签打开；操作时就地显示忙碌、成功或失败信息（错误不清空上下文）；成功后的结果/收尾视图可关闭。窄屏下卡片堆叠，键盘焦点可见。
 - `ConfirmModal`：保持现有 API 与确认/取消/错误语义，带忙碌态、警告提示与键盘/aria 文本；用于清空全部、按笔记丢弃待记录等不可恢复操作的二次确认。两者不使用 `alert`/`confirm`/`prompt`。
+- `RecordScopeModal`（`src/ui/scope-modal.ts`，2026-12-28 新增）：独立于冲突/确认弹窗的 `Modal` 子类，入口只来自设置页「记录范围」。它不直接读写 Vault 或持久化设置：快照与保存回调均由设置页/插件宿主注入；保存成功后关闭，失败时保留并就地报错。DOM/交互细节见 §3.8；不提供弹窗 `alert`/`confirm`/`prompt`。
 
 ### 8.5 v1.3.1 真实使用修复
 
@@ -466,7 +495,7 @@ Obsidian Sync 在开启「已安装的社区插件」时只处理插件顶层四
 | 待记录 diff | `local/pending/` | 否（插件子目录被跳过） | 只在本机；不进 `data.json`/笔记；外部源覆盖/删除时封存保留；旧 pending 仍可提交到固定月记 |
 | 目标指纹 / 运行态 | `local/targets.json`、`local/runtime.json` | 否 | 各设备独立校验与计时；targets 键为月记路径，旧路径条目保留无害 |
 | API Key | `app.secretStorage`（旧版回退 `local/secrets.json`） | 否 | 按设备；不进 `data.json`、日志、文档；缺失时不冒用他机 Key |
-| 插件设置 | 顶层 `data.json` | 是（需开启社区插件同步） | 只放跨设备共用设置（10 个字段：`destinationRoot`、`autoCommitHours`、`excludedFolders`、`showWordCount`、`showRatioBar`、`showAiSummary`、`aiBaseUrl`、`aiModel`、`aiTimeoutSec`、`onboardingDismissed`；无 `pathTemplate`）；外部改写重载合并；不放 pending/缓存/临时 UI 状态 |
+| 插件设置 | 顶层 `data.json` | 是（需开启社区插件同步） | 只放跨设备共用设置（12 个字段：`destinationRoot`、`autoCommitHours`、`excludedFolders`、`includedExtensions`、`excludedExtensions`、`showWordCount`、`showRatioBar`、`showAiSummary`、`aiBaseUrl`、`aiModel`、`aiTimeoutSec`、`onboardingDismissed`；无 `pathTemplate`）；外部改写重载合并；不放 pending/缓存/临时 UI 状态 |
 | 固定月度记录 | `<destinationRoot>/YYYY-MM.md`（根目录直属） | 是（受 Sync 设置与单文件上限约束） | 每日 `## YYYY-MM-DD` 标题 + 独立单行记录；正常 append、异常乱序才精确插入（modify 保留其余字节）；指纹校验、稳定性复读、独立行回读、冲突保留 pending、不自动拆分；旧版记录文件不再读取（原文件保留磁盘） |
 | 两类冲突副本 | 记录根目录 Markdown | 是（普通 Markdown） | 永不自动删除/改写/合并；插件副本含日期标题；回顾忽略所有副本（不读取/不展示/不计数） |
 | 回顾缓存 / 面板最近结果 | 内存 | 否 | 只读/会话内；关闭即清空 |
@@ -479,13 +508,13 @@ Obsidian Sync 在开启「已安装的社区插件」时只处理插件顶层四
 ### 11.2 外部设置重载与键级三方合并
 
 - **纯函数 `src/settings-merge.ts`**：
-  - `cloneSettings` 复制 10 个当前字段并复制 `excludedFolders` 数组；`settingsEqual` 比较全部 10 个字段（含 `excludedFolders` 逐项与 `onboardingDismissed`）；不再有 `pathTemplate`。`normalizeSettings` 对旧数据中的 `pathTemplate` 直接丢弃、不写回。
+  - `cloneSettings` 复制 12 个当前字段并复制 `excludedFolders`、`includedExtensions`、`excludedExtensions` 三个数组；`settingsEqual` 比较全部 12 个字段（含三个数组逐项与 `onboardingDismissed`）；不再有 `pathTemplate`。`normalizeSettings` 对旧数据中的 `pathTemplate` 直接丢弃、不写回，新拓展名字段缺失时给默认 `includedExtensions: [".md"]` / `excludedExtensions: []`。
   - `applySettingsInPlace(target, source)` 逐字段拷贝到现有对象（保持设置页闭包引用的对象身份，避免外部刷新后输入绑定失效）；
   - `mergeExternalSettings(baseline, current, remote)`：以 `remote` 为底；对每个键，若 `current` 与 `baseline` 不同（本地已改，包括改成 `false` 或清空为 `null`/空数组/空字符串）则保留 `current` 值，否则采用 `remote` 值；不修改任何输入对象（返回新对象）；旧 `pathTemplate` 不参与。
 - **`main.ts#onExternalSettingsChange()`**：
   1. `service` 尚未创建时直接返回（加载早期安全）；`try` 中 `loadData()` + `normalizeSettings` 得到 `remote`（旧 `pathTemplate` 被忽略），读取/归一化异常只 `console.warn` 并返回，不抛未处理错误。
   2. `baseline = persistedSettings ?? cloneSettings(settings)`；`merged = mergeExternalSettings(baseline, settings, remote)`；`applySettingsInPlace(settings, merged)` 原地更新；`persistedSettings = cloneSettings(remote)` 作为新的持久化基线。
-  3. 不调用 `saveData`，不把内存写回磁盘；若 `destinationRoot` 相对 `persistedTargetConfig` 有变化（v1.4.0 只跟踪 `{ root }`，不再有 template），清除旧目标冲突并更新 `persistedTargetConfig`、按新根目录重算固定月记路径；`scheduler?.reschedule()`；`refreshStatus()`、`refreshReviewViews()` 刷新界面。不删除旧月记/旧记录文件、旧 pending，也不因设置变化自动写入或迁移文件。
+  3. 不调用 `saveData`，不把内存写回磁盘；若 `destinationRoot` 相对 `persistedTargetConfig` 有变化（v1.4.0 只跟踪 `{ root }`，不再有 template），清除旧目标冲突并更新 `persistedTargetConfig`、按新根目录重算固定月记路径；`scheduler?.reschedule()`；若 `includedExtensions`/`excludedExtensions`/`excludedFolders` 在合并前后有变化，异步执行 `reconcileScope()` + 重建立打开笔记与非 Markdown 文件基线（失败只警告）；`refreshStatus()`、`refreshReviewViews()` 刷新界面。不删除旧月记/旧记录文件、旧 pending，也不因设置变化自动写入或迁移文件。
   4. 设置页若打开：`preserveLocalInput = tab.hasPendingLocalEdits() || !settingsEqual(merged, remote)`；调用 `tab.refreshAfterExternalSettingsChange({preserveLocalInput})`（保留输入时只刷状态区并提示已保留正在编辑的输入与载入其余更新；否则重绘并提示已载入）。`refreshSettingsTabIfOpen()` 在内部提交/丢弃/解决冲突后也遵循同样保护。
 - 初始 `onload` 时 `persistedSettings = cloneSettings(settings)`；每次 `saveSettings()` 成功后同步 `persistedSettings = cloneSettings(settings)`，因此下一次外部重载能精确识别本地未保存的改动。
 - 设置保存/变更遵循 `persistedTargetConfig` 的「换根目录清除旧冲突」逻辑，不删除旧目标笔记、旧 pending，也不因配置变化触发写入或迁移旧文件。
@@ -507,20 +536,20 @@ Obsidian Sync 在开启「已安装的社区插件」时只处理插件顶层四
 
 ### 11.4 D5 未验证边界（发布门槛）
 
-- **真实双端 Obsidian Sync 验收未执行**：`docs/PLAN.md` §8.6 的 SY-1 至 SY-11（两套隔离仓库 + 独立 `--user-data-dir` + 专用 Sync 测试远端；自动合并与创建冲突文件两种模式）全部未执行；当前只有 `ledger-sync.test.ts`（21）、`ledger.test.ts`（55）、`monthly-note.test.ts`（38）、`settings-merge.test.ts`（9）、`settings-model.test.ts`（14）、`record-history.test.ts`（30）等内存模拟单测。
+- **真实双端 Obsidian Sync 验收未执行**：`docs/PLAN.md` §8.6 的 SY-1 至 SY-11（两套隔离仓库 + 独立 `--user-data-dir` + 专用 Sync 测试远端；自动合并与创建冲突文件两种模式）全部未执行；当前只有 `ledger-sync.test.ts`（21）、`ledger.test.ts`（60）、`monthly-note.test.ts`（38）、`settings-merge.test.ts`（10）、`settings-model.test.ts`（16）、`record-history.test.ts`（30）、`extensions.test.ts`（5）、`scope.test.ts`（14）等内存模拟单测（2026-12-28 口径）。
 - 因此 **D5 发布门槛未关闭**，不得宣称「已兼容 Obsidian Sync」；SY-1 外部设置重载、SY-4/SY-5 双端并发追加/首次创建（现在还有同日续写与异常乱序 modify 的并发场景）、SY-7 副本、SY-9 回顾刷新、SY-10 设置页未保存输入、SY-11 单文件上限提示等都需真实环境或界面冒烟确认。
 - 单文件大小提示目前只是设置页静态说明（按月存 `YYYY-MM.md`，接近约 4 MB 建议手动归档/整理），没有活动监测；未执行真实大文件与 Sync 跳过同步的验证。
 - **v1.4.0 完整真实 Obsidian 1.15 实机复验未完成（待用户）**：目前只有自动单测、类型/构建检查与子任务临时 Chromium DOM + mock Obsidian API harness（设置页 25/25、回顾视图 71/71；模拟 DOM，mock API）；记录面板、阅读增强、首次引导、状态栏键盘可访问性、真实固定月记写入链路等均未经 v1.4.0 实机验证。v1.2.0 的隔离冒烟是旧按日格式与旧合并命令的历史记录，不适用于 v1.4.0；v1.3.x 的真实 Obsidian 反馈热修经验保留但不等同 v1.4.0 实机通过。
 
 ## 12. 测试策略与已知边界（v1.4.0）
 
-- 纯核心模块（`monthly-note`、`diff`、`paths`、`render`、`pending`、`ai`、`scheduler`、`settings-model`、`settings-merge`、`panel-model`、`record-history`、`reading-model`、`record-merge`、`ledger` 等）用 Vitest 单元测试覆盖边界；UI 类（`ItemView`/`PostProcessor`/Modal/设置页）依赖 `obsidian` 运行时不直接进入 Vitest 导入链，其可测规则拆到无运行时 `obsidian` 的纯模型文件。`tests/obsidian-stub.ts` 只提供 `moment`；生产 bundle 仅 external `obsidian`（及编辑器相关可选 peer），其余逻辑打包进 `dist/main.js`。
-- **v1.4.0 新增/重写测试重点**：`monthly-note.test.ts`（38）覆盖日期 key/标题解析/新文件内容/`planMonthlyInsertion` 新日期区块、同日末尾追加、异常乱序 modify 的字节/EOL 保留与确定性；`record-history.test.ts`（30）按新模型覆盖根目录直属月记识别、每日标题归属、跨月/跨年日期范围过滤、日期区块分组、旧文件/副本/嵌套/未知忽略、活跃按 dayKey 计数、统计/筛选/搜索/分页；`ledger.test.ts`（55）新增固定月记路由、同日独立行、跨日/跨月、更晚日期标题存在时 modify 精确插入、CRLF 插入、modify 失败保留 pending 与重试、清理失败幂等、旧 targets/旧模板文件不受影响；`paths.test.ts`（9）改为固定月记解析/根目录校验/冲突副本命名；`render.test.ts`（18）新增传入 `dayKey` 的冲突副本含日期标题；`settings-model.test.ts`（14）与 `settings-merge.test.ts`（9）验证无 `pathTemplate` 字段并忽略旧字段；`panel-model.test.ts`（27）验证固定月记目标解析。
+- 纯核心模块（`monthly-note`、`extensions`、`scope`、`diff`、`paths`、`render`、`pending`、`ai`、`scheduler`、`settings-model`、`settings-merge`、`panel-model`、`record-history`、`reading-model`、`record-merge`、`ledger` 等）用 Vitest 单元测试覆盖边界；UI 类（`ItemView`/`PostProcessor`/Modal/设置页）依赖 `obsidian` 运行时不直接进入 Vitest 导入链，其可测规则拆到无运行时 `obsidian` 的纯模型文件。`tests/obsidian-stub.ts` 只提供 `moment`；生产 bundle 仅 external `obsidian`（及编辑器相关可选 peer），其余逻辑打包进 `dist/main.js`。
+- **v1.4.0 新增/重写测试重点**：`monthly-note.test.ts`（38）覆盖日期 key/标题解析/新文件内容/`planMonthlyInsertion` 新日期区块、同日末尾追加、异常乱序 modify 的字节/EOL 保留与确定性；`record-history.test.ts`（30）按新模型覆盖根目录直属月记识别、每日标题归属、跨月/跨年日期范围过滤、日期区块分组、旧文件/副本/嵌套/未知忽略、活跃按 dayKey 计数、统计/筛选/搜索/分页；`ledger.test.ts`（60）新增固定月记路由、同日独立行、跨日/跨月、更晚日期标题存在时 modify 精确插入、CRLF 插入、modify 失败保留 pending 与重试、清理失败幂等、旧 targets/旧模板文件不受影响，以及 2026-12-28 范围追踪专项；`paths.test.ts`（10）覆盖固定月记解析/根目录校验/冲突副本命名与拓展名/目录排除；`render.test.ts`（19）新增传入 `dayKey` 的冲突副本含日期标题与非 Markdown wikilink；`settings-model.test.ts`（16）与 `settings-merge.test.ts`（10）验证无 `pathTemplate` 字段并忽略旧字段，以及两个拓展名数组的归一化/合并；`panel-model.test.ts`（31）验证固定月记目标解析。**2026-12-28 新增** `extensions.test.ts`（5）与 `scope.test.ts`（14）覆盖拓展名、范围条目、文件树、排除继承与二进制保护。
 - **内部旧代码回归**：`record-merge.test.ts`（23）、`ai.test.ts`（15）中合并摘要部分与 `ledger.test.ts` 的旧合并事务用例保留，用于覆盖内部旧解析/旧合并代码不破坏安全边界与既有解析；它们不对应任何用户命令或当前宣传功能。`render.test.ts` 仍测试旧 `composeNewTargetContent`/`composeAppendPayload`（内部旧函数保留）与冲突副本旧 3 参数输出。
-- **当前自动验证口径（2026-12-25 实测）**：**14 个测试文件、302 个用例全部通过**；`tsc --noEmit` 0 错误；esbuild 生产构建成功（本沙箱经同版本 esbuild CLI 按 `esbuild.config.mjs` 同一配置执行，banner `record-my-learning v1.4.0`，`dist/main.js` **285,419 字节**，随后 `normalize-eol dist/main.js`）；`scripts/package.mjs` 生成 `release/record-my-learning-1.4.0.zip`（12 个条目、**420,539 字节**）、release 目录与 `SHA256SUMS.txt`，四项 SHA-256 重算匹配。精确命令、沙箱 `spawn EPERM` 说明与结果见 [使用手册 · 验证记录](guide.md#验证记录) 与 [README · 开发与验证](../README.md#开发与验证)。
-- **模拟 DOM harness 补充验证**：子任务在临时真实 Chromium + 忠实 Obsidian DOM mock + mock Obsidian API harness（`addClass` 不拆空格；mock API）中验证**设置页 25/25、回顾视图 71/71**；这是模拟 DOM/mock API 环境，不等同真实 Obsidian 1.15 实机复验，也未连接真实 AI 或真实 Sync。harness 为临时环境，用完已清理。
+- **当前自动验证口径（2026-12-28 实测，含未发布记录范围选择器）**：**16 个测试文件、340 个用例全部通过**；`tsc --noEmit` 0 错误；esbuild 生产构建成功（本沙箱经同版本 esbuild CLI 按 `esbuild.config.mjs` 同一配置执行，banner `record-my-learning v1.4.0`，`dist/main.js` **317,866 字节**，随后 `normalize-eol dist/main.js`，UTF-8 无 BOM + CRLF）。2026-12-25 v1.4.0 发布时曾为 14 文件 302 用例、`dist/main.js` 285,419 字节与 `release/record-my-learning-1.4.0.zip`（12 条目、420,539 字节、四项 SHA-256 匹配）；**本轮未重建 `release/`**，旧包不含本次记录范围改动。精确命令、沙箱 `spawn EPERM` 说明与结果见 [使用手册 · 验证记录](guide.md#验证记录) 与 [README · 开发与验证](../README.md#开发与验证)。
+- **模拟 DOM harness 补充验证**：历史上临时真实 Chromium + 忠实 Obsidian DOM mock + mock Obsidian API harness 验证设置页 25/25、回顾视图 71/71；2026-12-28 另用临时 Chromium 夹具（实际 `src/ui/scope-modal.ts` + 生产 `styles.css` + mock Obsidian `Modal`/`setIcon`/DOM helper）验证**记录范围选择器 20/20**（拓展名切换、保存互斥数组、文件夹展开/继承/悬浮红色胶囊/排除保存）。均为模拟 DOM/mock API 环境，不等同真实 Obsidian 1.15 实机复验，也未连接真实 AI 或真实 Sync；临时夹具已清理。
 - **未验证（不得当作已通过）**：
-  - **v1.4.0 完整真实 Obsidian 1.15.0 隔离仓库桌面复验与冒烟**（待用户）：固定月记创建/同日续写/跨日/跨月/异常乱序精确插入、设置页（根目录/只读预览/规则/排除目录/无模板输入）、回顾视图（按日期区块、旧文件/副本忽略）、记录面板、首次引导、阅读增强、外部设置重载、状态栏键盘操作等只有纯模型单测与模拟 DOM harness，未经实机确认；
+  - **v1.4.0 完整真实 Obsidian 1.15.0 隔离仓库桌面复验与冒烟**（待用户）：固定月记创建/同日续写/跨日/跨月/异常乱序精确插入、设置页（根目录/只读预览/规则/**记录范围选择器**/无模板输入）、回顾视图（按日期区块、旧文件/副本忽略）、记录面板、首次引导、阅读增强、外部设置重载、状态栏键盘操作等只有纯模型单测与模拟 DOM harness，未经实机确认；新增的 Canvas/Excalidraw 等非 Markdown 文件在真实 Obsidian 中的修改捕获、保存/外部重载后的范围基线与真实 Modal 外观/焦点/键盘同样未实机验证；
   - 真实双端 Obsidian Sync 验收（`docs/PLAN.md` §8.6 SY-1–SY-11），D5 门槛未关闭；
   - 真实第三方 AI 服务（只有单测 mock；不连接真实服务）；
   - 移动端、Obsidian 1.6.0 最低版本实机；

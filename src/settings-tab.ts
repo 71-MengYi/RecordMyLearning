@@ -10,6 +10,13 @@ import {
 import { buildChatCompletionsUrl, isLoopbackEndpoint } from "./core/ai";
 import { dayHeadingLine, formatDayKey } from "./core/monthly-note";
 import {
+  buildExtensionScopeEntries,
+  summarizeExcludedFolders,
+  type ExcludedFolderSummary,
+  type ExtensionScopeEntry,
+  type ScopeVaultSnapshot
+} from "./core/scope";
+import {
   formatAutoSchedule,
   resolvePeriodicPath,
   validateDestinationRoot
@@ -21,9 +28,11 @@ import type NoteChangeLedgerPlugin from "./main";
 import {
   MAX_AI_TIMEOUT_SEC,
   MIN_AI_TIMEOUT_SEC,
-  parseAutoCommitHours,
-  parseExcludedFoldersText
+  parseAutoCommitHours
 } from "./settings-model";
+import { cloneSettings } from "./settings-merge";
+import { collectScopeVaultSnapshot } from "./scope-vault";
+import { RecordScopeModal, type ScopeTab } from "./ui/scope-modal";
 
 const AI_PRESETS: Array<{ label: string; baseUrl: string; model: string }> = [
   { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -102,6 +111,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
 
   private overviewHost: HTMLElement | null = null;
   private onboardingHost: HTMLElement | null = null;
+  private scopeHost: HTMLElement | null = null;
   private onboardingDismissing = false;
   private onboardingError = "";
   private dataStatusHost: HTMLElement | null = null;
@@ -146,6 +156,8 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     // Keep each major section isolated: a failure in one optional preview or
     // status widget must never hide the remaining configuration controls.
     this.safeRender("记录位置与周期笔记", () => this.renderLocationSection(containerEl));
+    this.scopeHost = containerEl.createDiv({ cls: "ncl-settings-scope-host" });
+    this.safeRender("记录范围", () => this.renderScopeSection());
     this.safeRender("什么时候记录", () => this.renderAutoSection(containerEl));
     this.safeRender("记录成什么样", () => this.renderStyleSection(containerEl));
     this.safeRender("AI 总结", () => this.renderAiSection(containerEl));
@@ -234,6 +246,9 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       this.renderDataStatus();
       this.updateStylePreview();
       this.refreshAiStatus();
+      if (this.scopeHost) {
+        this.safeRender("记录范围", () => this.renderScopeSection());
+      }
       return;
     }
     this.display();
@@ -242,6 +257,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
   private resetDomRefs(): void {
     this.overviewHost = null;
     this.onboardingHost = null;
+    this.scopeHost = null;
     this.dataStatusHost = null;
     this.clearButton = null;
     this.autoErrorEl = null;
@@ -831,34 +847,257 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       text: "旧版文件：旧版按日、周、月、季度、年或自定义模板生成的记录文件不再读取，也不会自动删除；如不需要可自行清理。"
     });
 
-    const advanced = containerEl.createEl("details", { cls: "ncl-settings-advanced" });
-    const summary = advanced.createEl("summary", { cls: "ncl-settings-advanced-summary" });
-    const chevron = summary.createSpan({ cls: "ncl-settings-chevron" });
-    setIcon(chevron, "chevron-right");
-    summary.createSpan({ text: "高级：排除目录" });
-    const advancedBody = advanced.createDiv({ cls: "ncl-settings-advanced-body" });
-
-    new Setting(advancedBody)
-      .setName("排除目录")
-      .setDesc("每行一个目录，目录内的笔记不跟踪改动；记录根目录始终自动排除。")
-      .setClass("ncl-settings-row ncl-settings-row--wide ncl-settings-row--textarea")
-      .addTextArea((text) => {
-        text
-          .setPlaceholder("归档/草稿")
-          .setValue(settings.excludedFolders.join("\n"))
-          .onChange((value) => {
-            settings.excludedFolders = parseExcludedFoldersText(value);
-            this.scheduleSave();
-          });
-        text.inputEl.rows = 3;
-        text.inputEl.addClass("ncl-settings-input", "ncl-settings-textarea");
-        text.inputEl.setAttribute("aria-label", "排除目录");
-      });
-
-    advancedBody.createEl("p", {
+    containerEl.createEl("p", {
       cls: "ncl-settings-help",
-      text: "排除目录只影响哪些笔记不跟踪改动，与月记格式无关。旧版按日、周、月、季度、年或自定义模板生成的记录文件不再读取、不会迁移，也不会自动删除，可自行清理；新记录始终写入固定月记的每日标题下。"
+      text: "哪些文件参与记录（拓展名与文件夹排除）请在下方「记录范围」中通过选择器设置；旧版「排除目录」会自动迁移为已排除文件夹。"
     });
+  }
+
+  /** Re-renders only the 记录范围 section (after the selector saves). */
+  refreshScopeSection(): void {
+    if (!this.scopeHost || !this.scopeHost.isConnected) return;
+    this.safeRender("记录范围", () => this.renderScopeSection());
+  }
+
+  private renderScopeSection(): void {
+    const host = this.scopeHost;
+    if (!host) return;
+    host.empty();
+
+    new Setting(host).setName("记录范围").setHeading();
+    host.createEl("p", {
+      cls: "ncl-settings-section-lead",
+      text: "决定哪些拓展名与文件夹参与记录；不在范围内的文件不会生成待记录变更。选择器会自动读取当前仓库里的内容，不用手写路径。包含的拓展名按文本内容做字符级 diff，二进制文件不会产生文本差异。"
+    });
+
+    let snapshot: ScopeVaultSnapshot = { extensions: [], tree: [] };
+    let snapshotError = "";
+    try {
+      snapshot = collectScopeVaultSnapshot(this.app);
+    } catch (error) {
+      snapshotError = error instanceof Error ? error.message : String(error);
+    }
+    const settings = this.plugin.settings;
+    const extEntries = buildExtensionScopeEntries(snapshot.extensions, settings);
+    const folderStats = summarizeExcludedFolders(settings.excludedFolders, snapshot.tree);
+
+    const card = host.createDiv({ cls: "ncl-settings-scope-card" });
+    const extRow = this.createScopeRow(
+      card,
+      "extensions",
+      "code",
+      "拓展名",
+      `共 ${extEntries.length} 种`,
+      "单击胶囊在包含与排除之间切换。绿色为包含，红色为排除；新出现的拓展名默认排除。",
+      "设置拓展名",
+      () => this.openScopeSelector("extensions")
+    );
+    this.fillExtensionScopeSummary(extRow.summary, extEntries);
+
+    card.createDiv({
+      cls: "ncl-settings-scope-divider",
+      attr: { role: "presentation" }
+    });
+
+    const folderRow = this.createScopeRow(
+      card,
+      "folders",
+      "folder",
+      "文件夹",
+      folderStats.roots.length === 0 ? "全部包含" : `已排除 ${folderStats.roots.length} 个`,
+      "文件夹默认全部包含。排除父文件夹后，其下所有子文件夹与文件一并排除；在文件树里悬浮后单击行尾胶囊操作。",
+      "打开文件夹树",
+      () => this.openScopeSelector("folders")
+    );
+    this.fillFolderScopeSummary(folderRow.summary, folderStats);
+
+    const note = host.createDiv({ cls: "ncl-settings-scope-note" });
+    const noteIcon = note.createSpan({ cls: "ncl-settings-scope-note-icon" });
+    noteIcon.setAttr("aria-hidden", "true");
+    try {
+      setIcon(noteIcon, "info");
+    } catch {
+      // Decorative only.
+    }
+    const noteBody = note.createDiv({ cls: "ncl-settings-scope-note-body" });
+    noteBody.createEl("strong", {
+      text: "已保存的拓展名不会因为文件被删空而丢失。"
+    });
+    noteBody.createSpan({
+      cls: "ncl-settings-scope-note-text",
+      text: "之后新出现的拓展名会直接加入列表，并默认处于红色「排除」状态；文件夹的排除会向所有子级继承。选择器里的更改需要点「保存」才会生效，取消不会改动。"
+    });
+
+    if (snapshotError) {
+      host.createDiv({
+        cls: "ncl-settings-scope-warning",
+        attr: { role: "status" },
+        text: `暂时无法读取当前仓库的文件列表：${snapshotError}。已保存的选择仍会保留，稍后重新打开设置页可重试。`
+      });
+    }
+  }
+
+  private createScopeRow(
+    parent: HTMLElement,
+    kind: "extensions" | "folders",
+    iconName: string,
+    title: string,
+    tagText: string,
+    description: string,
+    buttonText: string,
+    onOpen: () => void
+  ): { tag: HTMLElement; summary: HTMLElement } {
+    const row = parent.createDiv({ cls: "ncl-settings-scope-row" });
+    const icon = row.createDiv({
+      cls: "ncl-settings-scope-icon" + (kind === "folders" ? " is-folder" : "")
+    });
+    icon.setAttr("aria-hidden", "true");
+    try {
+      setIcon(icon, iconName);
+    } catch {
+      // Decorative only.
+    }
+    const copy = row.createDiv({ cls: "ncl-settings-scope-copy" });
+    const titleLine = copy.createDiv({ cls: "ncl-settings-scope-title-line" });
+    titleLine.createEl("h4", { cls: "ncl-settings-scope-title", text: title });
+    const tag = titleLine.createSpan({ cls: "ncl-settings-scope-tag", text: tagText });
+    copy.createEl("p", { cls: "ncl-settings-scope-desc", text: description });
+    const summary = copy.createDiv({ cls: "ncl-settings-scope-summary" });
+    summary.setAttr("aria-label", `${title}摘要`);
+
+    const button = row.createEl("button", {
+      cls: "ncl-settings-scope-btn",
+      attr: { type: "button" }
+    });
+    button.createSpan({ cls: "ncl-settings-scope-btn-label", text: buttonText });
+    const arrow = button.createSpan({ cls: "ncl-settings-scope-btn-icon" });
+    arrow.setAttr("aria-hidden", "true");
+    try {
+      setIcon(arrow, "arrow-right");
+    } catch {
+      // Decorative only.
+    }
+    button.addEventListener("click", onOpen);
+    return { tag, summary };
+  }
+
+  private createScopeSummaryChip(
+    parent: HTMLElement,
+    kind: "include" | "exclude" | "neutral" | "more",
+    iconName: string | null,
+    text: string,
+    title?: string
+  ): HTMLElement {
+    const chip = parent.createSpan({ cls: `ncl-settings-scope-chip is-${kind}` });
+    if (iconName) {
+      const icon = chip.createSpan({ cls: "ncl-settings-scope-chip-icon" });
+      icon.setAttr("aria-hidden", "true");
+      try {
+        setIcon(icon, iconName);
+      } catch {
+        // Decorative only.
+      }
+    }
+    chip.createSpan({ cls: "ncl-settings-scope-chip-label", text });
+    if (title) chip.setAttr("title", title);
+    return chip;
+  }
+
+  private fillExtensionScopeSummary(
+    summary: HTMLElement,
+    entries: readonly ExtensionScopeEntry[]
+  ): void {
+    summary.empty();
+    const included = entries.filter((entry) => entry.included);
+    const excluded = entries.filter((entry) => !entry.included);
+    for (const entry of included.slice(0, 4)) {
+      this.createScopeSummaryChip(
+        summary,
+        "include",
+        "check",
+        entry.extension,
+        `${entry.extension} · 已包含（当前仓库 ${entry.count} 个文件）`
+      );
+    }
+    if (included.length > 4) {
+      this.createScopeSummaryChip(summary, "more", null, `+${included.length - 4}`);
+    }
+    if (included.length === 0) {
+      this.createScopeSummaryChip(summary, "more", null, "未包含");
+    }
+    for (const entry of excluded.slice(0, 3)) {
+      this.createScopeSummaryChip(
+        summary,
+        "exclude",
+        "minus",
+        entry.extension,
+        `${entry.extension} · 已排除（当前仓库 ${entry.count} 个文件）`
+      );
+    }
+    if (excluded.length > 3) {
+      this.createScopeSummaryChip(summary, "more", null, `+${excluded.length - 3}`);
+    }
+    summary.createSpan({
+      cls: "ncl-settings-scope-summary-text",
+      text: `包含 ${included.length} · 排除 ${excluded.length}`
+    });
+  }
+
+  private fillFolderScopeSummary(
+    summary: HTMLElement,
+    stats: ExcludedFolderSummary
+  ): void {
+    summary.empty();
+    if (stats.roots.length === 0) {
+      this.createScopeSummaryChip(summary, "neutral", "check", "全部包含");
+      summary.createSpan({
+        cls: "ncl-settings-scope-summary-text",
+        text: "未排除任何文件夹"
+      });
+      return;
+    }
+    for (const root of stats.roots.slice(0, 3)) {
+      this.createScopeSummaryChip(
+        summary,
+        "exclude",
+        "minus",
+        root.name,
+        `${root.path} · 已排除` +
+          (root.descendantCount > 0 ? `，其下 ${root.descendantCount} 项继承` : "")
+      );
+    }
+    if (stats.roots.length > 3) {
+      this.createScopeSummaryChip(summary, "more", null, `+${stats.roots.length - 3}`);
+    }
+    summary.createSpan({
+      cls: "ncl-settings-scope-summary-text",
+      text:
+        `已排除 ${stats.roots.length} 个` +
+        (stats.inheritedCount > 0 ? ` · ${stats.inheritedCount} 项继承` : "")
+    });
+  }
+
+  private openScopeSelector(tab: ScopeTab): void {
+    let snapshot: ScopeVaultSnapshot;
+    try {
+      snapshot = collectScopeVaultSnapshot(this.app);
+    } catch (error) {
+      new Notice(
+        `无法读取仓库文件列表：${error instanceof Error ? error.message : String(error)}`,
+        5000
+      );
+      return;
+    }
+    const modal = new RecordScopeModal(this.app, {
+      snapshot,
+      settings: cloneSettings(this.plugin.settings),
+      initialTab: tab,
+      onSave: async (selection) => {
+        await this.plugin.updateScopeSettings(selection);
+        this.refreshScopeSection();
+      }
+    });
+    modal.open();
   }
 
   private autoPresetKeyFromHours(hours: number | null): AutoPresetKey {

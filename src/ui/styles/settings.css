@@ -1715,8 +1715,302 @@
   .ncl-settings .ncl-settings-input,
   .ncl-settings .ncl-settings-advanced-summary,
   .ncl-settings .ncl-settings-chevron svg,
+  .ncl-settings .ncl-settings-scope-btn,
+  .ncl-settings .ncl-settings-scope-chip,
   .ncl-settings .ncl-onboarding .ncl-onboarding-close {
     transition: none;
     animation: none;
+  }
+}
+
+/* Record scope section ----------------------------------------------------- */
+
+.ncl-settings .ncl-settings-scope-card {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--ncl-border, var(--background-modifier-border, #e0e4ed));
+  border-radius: var(--ncl-radius-lg, 14px);
+  background: var(--ncl-surface-raised, var(--background-primary-alt, #ffffff));
+  box-shadow: var(--ncl-shadow-card, 0 1px 2px rgba(31, 38, 61, 0.04));
+}
+
+.ncl-settings .ncl-settings-scope-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 19px 18px 20px;
+}
+
+.ncl-settings .ncl-settings-scope-icon {
+  display: grid;
+  flex: 0 0 38px;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid color-mix(in srgb, var(--ncl-accent, #6657c9) 22%, transparent);
+  border-radius: 11px;
+  background: var(--ncl-accent-bg, rgba(102, 87, 201, 0.09));
+  color: var(--ncl-accent-text, var(--interactive-accent, #5d52bd));
+}
+
+.ncl-settings .ncl-settings-scope-icon.is-folder {
+  border-color: color-mix(in srgb, var(--ncl-accent, #466383) 18%, transparent);
+  background: color-mix(in srgb, var(--ncl-accent, #466383) 8%, transparent);
+  color: color-mix(in srgb, var(--ncl-accent, #466383) 72%, var(--ncl-text, #466383));
+}
+
+.ncl-settings .ncl-settings-scope-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.ncl-settings .ncl-settings-scope-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ncl-settings .ncl-settings-scope-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ncl-settings .ncl-settings-scope-title {
+  margin: 0;
+  color: var(--ncl-text, var(--text-normal, #20263a));
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: 0.005em;
+  line-height: 1.45;
+}
+
+.ncl-settings .ncl-settings-scope-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--ncl-border, #e2e6ef);
+  border-radius: 999px;
+  background: var(--ncl-surface-inset, var(--background-secondary, #f2f4f8));
+  color: var(--ncl-text-muted, var(--text-muted, #6c7689));
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ncl-settings .ncl-settings-scope-desc {
+  max-width: 565px;
+  margin: 6px 0 0;
+  color: var(--ncl-text-muted, var(--text-muted, #687386));
+  font-size: 12.5px;
+  line-height: 1.68;
+}
+
+.ncl-settings .ncl-settings-scope-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 23px;
+  margin-top: 10px;
+}
+
+.ncl-settings .ncl-settings-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 190px;
+  height: 23px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-family: var(--ncl-font-ui, var(--font-interface, sans-serif));
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ncl-settings .ncl-settings-scope-chip-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.ncl-settings .ncl-settings-scope-chip-icon svg {
+  width: 10px;
+  height: 10px;
+}
+
+.ncl-settings .ncl-settings-scope-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ncl-settings .ncl-settings-scope-chip.is-include {
+  border-color: #1a654b;
+  background: #217b5b;
+  color: #ffffff;
+}
+
+.ncl-settings .ncl-settings-scope-chip.is-exclude {
+  border-color: color-mix(in srgb, var(--ncl-danger, #bd3f4b) 26%, transparent);
+  background: var(--ncl-danger-bg, rgba(193, 65, 77, 0.09));
+  color: var(--ncl-danger, var(--text-error, #b33a47));
+}
+
+.ncl-settings .ncl-settings-scope-chip.is-neutral {
+  border-color: color-mix(in srgb, var(--ncl-success, #1d6c53) 26%, transparent);
+  background: var(--ncl-success-bg, rgba(33, 123, 91, 0.09));
+  color: var(--ncl-success, var(--text-success, #1d6c53));
+}
+
+.ncl-settings .ncl-settings-scope-chip.is-more {
+  border-color: var(--ncl-border, #e1e5ee);
+  background: var(--ncl-surface-inset, var(--background-secondary, #f2f4f8));
+  color: var(--ncl-text-muted, var(--text-muted, #6a7488));
+  font-weight: 600;
+}
+
+.ncl-settings .ncl-settings-scope-summary-text {
+  margin-left: 2px;
+  color: var(--ncl-text-muted, var(--text-muted, #7c8698));
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.ncl-settings .ncl-settings-scope-divider {
+  height: 1px;
+  margin: 0 18px;
+  background: var(--ncl-border, var(--background-modifier-border, #edf0f5));
+}
+
+.ncl-settings button.ncl-settings-scope-btn {
+  appearance: none;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  height: auto;
+  margin-top: 1px;
+  padding: 7px 12px;
+  border: 1px solid var(--ncl-border-strong, var(--background-modifier-border-hover, #ccd3e2));
+  border-radius: 9px;
+  background: var(--ncl-surface, var(--background-primary, #ffffff));
+  color: var(--ncl-text, var(--text-normal, #364157));
+  font-family: var(--ncl-font-ui, var(--font-interface, sans-serif));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: none;
+  cursor: pointer;
+  transition:
+    border-color var(--ncl-transition, 140ms ease),
+    background-color var(--ncl-transition, 140ms ease),
+    box-shadow var(--ncl-transition, 140ms ease);
+}
+
+.ncl-settings button.ncl-settings-scope-btn:hover {
+  border-color: var(--ncl-text-muted, var(--background-modifier-border-hover, #a8b1c8));
+  background: var(--ncl-surface-inset, var(--background-secondary, #f8f8fc));
+  color: var(--ncl-text, var(--text-normal, #364157));
+}
+
+.ncl-settings button.ncl-settings-scope-btn:focus-visible {
+  outline: none;
+  border-color: var(--ncl-accent, var(--interactive-accent, #8378d8));
+  box-shadow: 0 0 0 3px var(--ncl-accent-bg, rgba(102, 91, 210, 0.22));
+}
+
+.ncl-settings .ncl-settings-scope-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ncl-text-muted, var(--text-muted, #7b86a0));
+}
+
+.ncl-settings .ncl-settings-scope-btn-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.ncl-settings .ncl-settings-scope-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--ncl-accent, #6657c9) 14%, var(--ncl-border, #d0d7de));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ncl-accent, #6657c9) 5%, var(--ncl-surface-raised, #ffffff));
+  color: var(--ncl-text-muted, var(--text-muted, #59637a));
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ncl-settings .ncl-settings-scope-note-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  color: var(--ncl-accent-text, var(--interactive-accent, #6e63c9));
+}
+
+.ncl-settings .ncl-settings-scope-note-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ncl-settings .ncl-settings-scope-note-body {
+  min-width: 0;
+}
+
+.ncl-settings .ncl-settings-scope-note-body strong {
+  display: block;
+  color: var(--ncl-text, var(--text-normal, #3e455a));
+  font-weight: 650;
+}
+
+.ncl-settings .ncl-settings-scope-note-text {
+  display: block;
+  margin-top: 1px;
+  color: var(--ncl-text-muted, var(--text-muted, #6c7689));
+}
+
+.ncl-settings .ncl-settings-scope-warning {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--ncl-warning, #d97706) 28%, transparent);
+  border-radius: 9px;
+  background: var(--ncl-warning-bg, rgba(217, 119, 6, 0.09));
+  color: var(--ncl-warning, var(--text-warning, #8a5a00));
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .ncl-settings .ncl-settings-scope-row {
+    flex-wrap: wrap;
+    padding: 15px 14px 16px;
+  }
+
+  .ncl-settings .ncl-settings-scope-copy {
+    flex-basis: calc(100% - 52px);
+  }
+
+  .ncl-settings button.ncl-settings-scope-btn {
+    width: 100%;
+    margin-left: 0;
   }
 }

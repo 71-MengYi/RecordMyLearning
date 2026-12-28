@@ -10,7 +10,12 @@ import type { LedgerSettings } from "./settings-model";
  */
 
 export function cloneSettings(settings: LedgerSettings): LedgerSettings {
-  return { ...settings, excludedFolders: [...settings.excludedFolders] };
+  return {
+    ...settings,
+    excludedFolders: [...settings.excludedFolders],
+    includedExtensions: [...settings.includedExtensions],
+    excludedExtensions: [...settings.excludedExtensions]
+  };
 }
 
 function stringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
@@ -22,6 +27,8 @@ export function settingsEqual(a: LedgerSettings, b: LedgerSettings): boolean {
     a.destinationRoot === b.destinationRoot &&
     a.autoCommitHours === b.autoCommitHours &&
     stringArraysEqual(a.excludedFolders, b.excludedFolders) &&
+    stringArraysEqual(a.includedExtensions, b.includedExtensions) &&
+    stringArraysEqual(a.excludedExtensions, b.excludedExtensions) &&
     a.showWordCount === b.showWordCount &&
     a.showRatioBar === b.showRatioBar &&
     a.showAiSummary === b.showAiSummary &&
@@ -41,6 +48,8 @@ export function applySettingsInPlace(target: LedgerSettings, source: LedgerSetti
   target.destinationRoot = source.destinationRoot;
   target.autoCommitHours = source.autoCommitHours;
   target.excludedFolders = [...source.excludedFolders];
+  target.includedExtensions = [...source.includedExtensions];
+  target.excludedExtensions = [...source.excludedExtensions];
   target.showWordCount = source.showWordCount;
   target.showRatioBar = source.showRatioBar;
   target.showAiSummary = source.showAiSummary;
@@ -68,6 +77,12 @@ export function mergeExternalSettings(
   }
   if (!stringArraysEqual(current.excludedFolders, baseline.excludedFolders)) {
     merged.excludedFolders = [...current.excludedFolders];
+  }
+  if (!stringArraysEqual(current.includedExtensions, baseline.includedExtensions)) {
+    merged.includedExtensions = [...current.includedExtensions];
+  }
+  if (!stringArraysEqual(current.excludedExtensions, baseline.excludedExtensions)) {
+    merged.excludedExtensions = [...current.excludedExtensions];
   }
   if (current.showWordCount !== baseline.showWordCount) {
     merged.showWordCount = current.showWordCount;

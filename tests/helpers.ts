@@ -230,7 +230,16 @@ export function createHarness(options: HarnessOptions = {}) {
   const settings: LedgerSettings = {
     ...DEFAULT_SETTINGS,
     showAiSummary: false,
-    ...options.settings
+    ...options.settings,
+    excludedFolders: [
+      ...(options.settings?.excludedFolders ?? DEFAULT_SETTINGS.excludedFolders)
+    ],
+    includedExtensions: [
+      ...(options.settings?.includedExtensions ?? DEFAULT_SETTINGS.includedExtensions)
+    ],
+    excludedExtensions: [
+      ...(options.settings?.excludedExtensions ?? DEFAULT_SETTINGS.excludedExtensions)
+    ]
   };
   const store = options.store ?? new LocalStore(fs.adapter, LOCAL_BASE);
   const summarizer = options.summarizer ?? new FakeSummarizer();

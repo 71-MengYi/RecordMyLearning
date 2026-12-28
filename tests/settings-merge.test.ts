@@ -15,6 +15,8 @@ function make(overrides: Partial<LedgerSettings> = {}): LedgerSettings {
   return {
     ...DEFAULT_SETTINGS,
     excludedFolders: [...DEFAULT_SETTINGS.excludedFolders],
+    includedExtensions: [...DEFAULT_SETTINGS.includedExtensions],
+    excludedExtensions: [...DEFAULT_SETTINGS.excludedExtensions],
     ...overrides
   };
 }
@@ -84,15 +86,45 @@ describe("external settings three-way merge (D5)", () => {
     expect(merged.destinationRoot).toBe("远端");
   });
 
+  it("merges included/excluded extension arrays with local edits winning", () => {
+    const baseline = make();
+    const current = cloneSettings(baseline);
+    current.includedExtensions = [".md", ".canvas"];
+    const remote = make({
+      includedExtensions: [".md", ".txt"],
+      excludedExtensions: [".png"]
+    });
+    const merged = mergeExternalSettings(baseline, current, remote);
+    expect(merged.includedExtensions).toEqual([".md", ".canvas"]);
+    expect(merged.excludedExtensions).toEqual([".png"]);
+    expect(merged.includedExtensions).not.toBe(current.includedExtensions);
+    expect(merged.excludedExtensions).not.toBe(remote.excludedExtensions);
+
+    const localExcluded = cloneSettings(baseline);
+    localExcluded.excludedExtensions = [".pdf"];
+    const mergedExcluded = mergeExternalSettings(baseline, localExcluded, remote);
+    expect(mergedExcluded.includedExtensions).toEqual([".md", ".txt"]);
+    expect(mergedExcluded.excludedExtensions).toEqual([".pdf"]);
+  });
+
   it("applies merged fields in place and keeps object identity", () => {
     const target = make();
-    const source = make({ destinationRoot: "新目录", excludedFolders: ["a"] });
+    const source = make({
+      destinationRoot: "新目录",
+      excludedFolders: ["a"],
+      includedExtensions: [".md", ".canvas"],
+      excludedExtensions: [".png"]
+    });
     const originalRef = target;
     applySettingsInPlace(target, source);
     expect(target).toBe(originalRef);
     expect(settingsEqual(target, source)).toBe(true);
     target.excludedFolders.push("b");
     expect(source.excludedFolders).toEqual(["a"]);
+    target.includedExtensions.push(".txt");
+    target.excludedExtensions.push(".pdf");
+    expect(source.includedExtensions).toEqual([".md", ".canvas"]);
+    expect(source.excludedExtensions).toEqual([".png"]);
   });
 
   it("does not mutate baseline, current or remote inputs", () => {
@@ -107,6 +139,8 @@ describe("external settings three-way merge (D5)", () => {
     const before = JSON.stringify({ baseline, current, remote });
     const merged = mergeExternalSettings(baseline, current, remote);
     merged.excludedFolders.push("mutated");
+    merged.includedExtensions.push(".mutated");
+    merged.excludedExtensions.push(".mutated");
     merged.aiModel = "mutated";
     expect(JSON.stringify({ baseline, current, remote })).toBe(before);
   });
@@ -118,6 +152,8 @@ describe("external settings three-way merge (D5)", () => {
       { destinationRoot: "x" },
       { autoCommitHours: 1 },
       { excludedFolders: ["x"] },
+      { includedExtensions: [".canvas"] },
+      { excludedExtensions: [".png"] },
       { showWordCount: false },
       { showRatioBar: false },
       { showAiSummary: true },

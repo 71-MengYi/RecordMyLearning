@@ -14,11 +14,17 @@ import { OpenAiCompatibleSummarizer } from "./core/ai";
 import { LedgerService, type StatusSnapshot } from "./core/ledger";
 import { LocalStore } from "./core/local-store";
 import { pendingNoteStats } from "./core/pending";
+import { extensionFromPath, normalizeExtensionList } from "./core/extensions";
 import {
   formatAutoSchedule,
   formatDateTime,
+  isExcludedBySettings,
   resolvePeriodicPath
 } from "./core/paths";
+import {
+  isLikelyBinaryExtension,
+  type ScopeSelection
+} from "./core/scope";
 import type { CommitOptions, CommitResult } from "./core/types";
 import {
   ConfirmModal,
@@ -37,6 +43,7 @@ import {
 } from "./settings-merge";
 import {
   DEFAULT_SETTINGS,
+  normalizeExcludedFolders,
   normalizeSettings,
   type LedgerSettings
 } from "./settings-model";
@@ -192,8 +199,18 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     }
     const baseline = this.persistedSettings ?? cloneSettings(this.settings);
     const merged = mergeExternalSettings(baseline, this.settings, remote);
+    const scopeBefore = JSON.stringify([
+      this.settings.includedExtensions,
+      this.settings.excludedExtensions,
+      this.settings.excludedFolders
+    ]);
     // Mutate in place so settings-tab closures keep pointing at the live object.
     applySettingsInPlace(this.settings, merged);
+    const scopeAfter = JSON.stringify([
+      this.settings.includedExtensions,
+      this.settings.excludedExtensions,
+      this.settings.excludedFolders
+    ]);
     this.persistedSettings = cloneSettings(remote);
     const localKeysPreserved = !settingsEqual(merged, remote);
     const nextConfig = { root: this.settings.destinationRoot };
@@ -202,6 +219,13 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     }
     this.persistedTargetConfig = nextConfig;
     this.scheduler?.reschedule();
+    if (scopeBefore !== scopeAfter) {
+      void this.reconcileAndPrimeScopeBaselines()
+        .then(() => this.refreshStatus())
+        .catch((error: unknown) => {
+          console.warn("[record-my-learning] 刷新记录范围基线失败", error);
+        });
+    }
     this.refreshStatus();
     this.refreshReviewViews();
 
@@ -267,6 +291,35 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     }
     this.scheduler?.reschedule();
     this.refreshStatus();
+  }
+
+  /**
+   * Persists the selector's committed draft. Existing pending diffs are never
+   * discarded by a scope change; clean baselines outside the new scope are
+   * dropped and text baselines for newly included non-Markdown extensions are
+   * primed so subsequent edits can be captured.
+   */
+  async updateScopeSettings(selection: ScopeSelection): Promise<void> {
+    this.settings.includedExtensions = normalizeExtensionList(selection.includedExtensions);
+    const includedSet = new Set(this.settings.includedExtensions);
+    this.settings.excludedExtensions = normalizeExtensionList(selection.excludedExtensions).filter(
+      (extension) => !includedSet.has(extension)
+    );
+    this.settings.excludedFolders = normalizeExcludedFolders(selection.excludedFolders);
+    await this.saveSettings();
+    await this.reconcileAndPrimeScopeBaselines();
+    this.refreshStatus();
+    this.refreshPanelViews();
+  }
+
+  private async reconcileAndPrimeScopeBaselines(): Promise<void> {
+    await this.service.reconcileScope();
+    try {
+      await this.trackOpenMarkdownViews();
+    } catch (error) {
+      console.warn("[record-my-learning] 刷新已打开笔记基线失败", error);
+    }
+    await this.primeNonMarkdownBaselines();
   }
 
   async getApiKey(): Promise<string> {
@@ -885,7 +938,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     );
     this.registerEvent(
       this.app.workspace.on("file-open", (file) => {
-        if (file && file.extension.toLowerCase() === "md") {
+        if (file) {
           void this.trackOpenedFile(file);
         }
         this.attachToActiveMarkdownView();
@@ -903,18 +956,27 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     );
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
-        if (file instanceof TFile && file.extension.toLowerCase() === "md") {
-          this.scheduleCapture(normalizePath(file.path));
+        if (!(file instanceof TFile)) return;
+        const path = normalizePath(file.path);
+        if (isLikelyBinaryExtension(path)) return;
+        if (isExcludedBySettings(path, this.settings)) return;
+        const active = this.app.workspace.getActiveFile();
+        if (active && normalizePath(active.path) === path) {
+          // Non-Markdown editors (Canvas, Excalidraw, etc.) do not emit
+          // editor-change. A modification of the currently active file is
+          // treated as a local edit like a Markdown editor's recent typing.
+          this.service.markLocalEdit(path);
         }
+        this.scheduleCapture(path);
       })
     );
     this.registerEvent(
       this.app.vault.on("delete", (file) => {
-        if (file instanceof TFile && file.extension.toLowerCase() === "md") {
+        if (file instanceof TFile) {
           const path = normalizePath(file.path);
           this.cancelScheduledCapture(path);
           void this.service.noteDeleted(path).catch((error: unknown) => {
-            console.error("[record-my-learning] 处理笔记删除失败", error);
+            console.error("[record-my-learning] 处理文件删除失败", error);
           });
         }
       })
@@ -932,8 +994,9 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     try {
       await this.trackOpenMarkdownViews();
       this.attachToActiveMarkdownView();
+      await this.primeNonMarkdownBaselines();
     } catch (error) {
-      console.error("[record-my-learning] 初始化已打开笔记失败", error);
+      console.error("[record-my-learning] 初始化文件基线失败", error);
     }
     this.scheduler.start();
     this.refreshStatus();
@@ -974,18 +1037,18 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   }
 
   private async trackOpenedFile(file: TFile): Promise<void> {
-    if (file.extension.toLowerCase() !== "md") return;
+    if (!this.isTrackableVaultFile(file)) return;
     try {
       const content = await this.app.vault.adapter.read(normalizePath(file.path));
       await this.service.noteOpened(file.path, content);
       this.refreshStatus();
     } catch (error) {
-      console.error("[record-my-learning] 读取打开的笔记失败", error);
+      console.error("[record-my-learning] 读取打开的文件失败", error);
     }
   }
 
   private async handleFileCreated(file: TAbstractFile): Promise<void> {
-    if (!(file instanceof TFile) || file.extension.toLowerCase() !== "md") return;
+    if (!(file instanceof TFile) || !this.isTrackableVaultFile(file)) return;
     try {
       const content =
         file.stat.size === 0
@@ -994,13 +1057,13 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       await this.service.noteCreated(file.path, content);
       this.refreshStatus();
     } catch (error) {
-      console.error("[record-my-learning] 初始化新笔记基线失败", error);
+      console.error("[record-my-learning] 初始化新文件基线失败", error);
     }
   }
 
   private async handleFileRenamed(file: TAbstractFile, oldPath: string): Promise<void> {
     try {
-      if (file instanceof TFile && file.extension.toLowerCase() === "md") {
+      if (file instanceof TFile) {
         const normalizedOld = normalizePath(oldPath);
         this.cancelScheduledCapture(normalizedOld);
         await this.service.noteRenamed(normalizedOld, file.path);
@@ -1016,6 +1079,48 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     } catch (error) {
       console.error("[record-my-learning] 处理重命名失败", error);
     }
+  }
+
+  /**
+   * True when a vault file is text-trackable and within the current scope.
+   * Used only to avoid reading excluded files; LedgerService enforces the same
+   * rules defensively for every capture.
+   */
+  private isTrackableVaultFile(file: TFile): boolean {
+    const path = normalizePath(file.path);
+    if (isLikelyBinaryExtension(path)) return false;
+    return !isExcludedBySettings(path, this.settings);
+  }
+
+  /**
+   * Non-Markdown files have no MarkdownView to establish a baseline on open.
+   * Prime their text baselines when included extensions are active so the next
+   * local edit can be diffed against the content that existed before it.
+   */
+  private async primeNonMarkdownBaselines(): Promise<void> {
+    const files = this.app.vault.getFiles().filter((file) => {
+      const path = normalizePath(file.path);
+      return extensionFromPath(path) !== ".md" && this.isTrackableVaultFile(file);
+    });
+    if (files.length === 0) return;
+    let cursor = 0;
+    const worker = async (): Promise<void> => {
+      for (;;) {
+        const index = cursor;
+        cursor += 1;
+        const file = files[index];
+        if (!file) return;
+        try {
+          const content = await this.app.vault.adapter.read(normalizePath(file.path));
+          await this.service.noteOpened(file.path, content);
+        } catch (error) {
+          console.warn("[record-my-learning] 建立拓展名记录基线失败", file.path, error);
+        }
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(4, files.length) }, () => worker())
+    );
   }
 
   private scheduleCapture(path: string): void {
@@ -1105,9 +1210,13 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
 
   private async recordCurrentNote(): Promise<void> {
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-    const file = view?.file;
-    if (!view || !file) {
-      new Notice("请先打开一篇 Markdown 笔记。", 3500);
+    const file = view?.file ?? this.app.workspace.getActiveFile();
+    if (!file) {
+      new Notice("请先打开一篇已纳入记录范围的文件。", 3500);
+      return;
+    }
+    if (!view && !this.isTrackableVaultFile(file)) {
+      new Notice("当前文件不在记录范围内，或不是可记录的文本文件。", 4000);
       return;
     }
     const snapshot = this.service.getStatusSnapshot();
@@ -1117,14 +1226,14 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       this.openConflictModal();
       return;
     }
-    await this.commitFromUi(
-      {
-        trigger: "manual",
-        paths: [file.path],
-        editorOverride: { path: file.path, content: view.getViewData() }
-      },
-      true
-    );
+    const options: CommitOptions = {
+      trigger: "manual",
+      paths: [file.path]
+    };
+    if (view) {
+      options.editorOverride = { path: file.path, content: view.getViewData() };
+    }
+    await this.commitFromUi(options, true);
   }
 
   private async runAutoCommit(): Promise<void> {

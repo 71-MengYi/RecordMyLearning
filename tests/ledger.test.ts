@@ -1777,3 +1777,120 @@ describe("monthly day headings and precise insertion (v1.4.0)", () => {
     expect(h.fs.exists(MONTH_TARGET)).toBe(true);
   });
 });
+
+describe("extension and folder scope filtering", () => {
+  it("tracks included non-Markdown text files like canvas while unlisted extensions stay excluded", async () => {
+    const h = createHarness();
+    await h.init();
+    await h.open("画板/草图.canvas", '{"version":1}');
+    await h.localEdit("画板/草图.canvas", '{"version":1,"nodes":[]}');
+    expect(h.service.getStatusSnapshot().pendingNotes).toBe(0);
+    const ignored = await h.service.commitAll({ trigger: "manual" });
+    expect(ignored).toMatchObject({ ok: false, reason: "nothing" });
+
+    h.settings.includedExtensions = [".md", ".canvas"];
+    await h.open("画板/草图.canvas", '{"version":1}');
+    await h.localEdit("画板/草图.canvas", '{"version":1,"nodes":[]}');
+    expect(h.service.getStatusSnapshot().pendingNotes).toBe(1);
+    const result = await h.service.commitAll({ trigger: "manual" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.notesCommitted).toEqual(["画板/草图.canvas"]);
+    const target = h.fs.read(MONTH_TARGET);
+    expect(target).toContain("[[画板/草图.canvas|草图]]");
+    expect(target).toContain("改 ");
+    expect(pendingDiskFiles(h)).toHaveLength(0);
+  });
+
+  it("excludes subfolders through parent exclusion and preserves already pending diffs across scope changes", async () => {
+    const h = createHarness({
+      settings: { includedExtensions: [".md", ".txt"], excludedExtensions: [] }
+    });
+    await h.init();
+    await h.open("资料/a.txt", "base");
+    await h.localEdit("资料/a.txt", "base+");
+    await h.open("资料/子/b.txt", "B");
+
+    h.settings.excludedFolders = ["资料"];
+    await h.service.reconcileScope();
+    await h.localEdit("资料/子/b.txt", "B+");
+    expect(h.service.getStatusSnapshot().pendingNotes).toBe(1);
+
+    h.settings.includedExtensions = [".md"];
+    await h.service.reconcileScope();
+    expect(h.service.getStatusSnapshot().pendingNotes).toBe(1);
+    const result = await h.service.commitAll({ trigger: "manual" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.notesCommitted).toEqual(["资料/a.txt"]);
+    const target = h.fs.read(MONTH_TARGET);
+    expect(target).toContain("[[资料/a.txt|a]]");
+    expect(target).not.toContain("b.txt");
+    expect(pendingDiskFiles(h)).toHaveLength(0);
+  });
+
+  it("migrates renamed non-Markdown paths and records their deletion", async () => {
+    const h = createHarness({
+      settings: { includedExtensions: [".md", ".txt"], excludedExtensions: [] }
+    });
+    await h.init();
+    await h.open("旧目录/旧名.txt", "v1");
+    await h.localEdit("旧目录/旧名.txt", "v1+");
+    h.fs.writeRaw("新目录/新名.txt", h.fs.read("旧目录/旧名.txt"));
+    h.fs.deleteRaw("旧目录/旧名.txt");
+    await h.service.folderRenamed("旧目录", "新目录");
+    await h.service.noteRenamed("新目录/旧名.txt", "新目录/新名.txt");
+    const renamed = await h.service.commitAll({ trigger: "manual" });
+    expect(renamed.ok).toBe(true);
+    if (!renamed.ok) return;
+    expect(renamed.notesCommitted).toEqual(["新目录/新名.txt"]);
+    expect(h.fs.read(MONTH_TARGET)).toContain("[[新目录/新名.txt|新名]]");
+
+    await h.open("新目录/稍后删除.txt", "四字内容");
+    h.fs.deleteRaw("新目录/稍后删除.txt");
+    await h.service.noteDeleted("新目录/稍后删除.txt");
+    const deleted = await h.service.commitAll({ trigger: "manual" });
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    expect(h.fs.read(MONTH_TARGET)).toContain("~~[[新目录/稍后删除.txt|稍后删除]]~~（已删除）");
+    expect(pendingDiskFiles(h)).toHaveLength(0);
+  });
+
+  it("never records binary extensions or binary-looking content even when selected", async () => {
+    const h = createHarness({
+      settings: {
+        includedExtensions: [".md", ".txt", ".png"],
+        excludedExtensions: [".pdf"]
+      }
+    });
+    await h.init();
+    await h.open("附件/图片.png", "looks-like-text");
+    await h.localEdit("附件/图片.png", "changed");
+    await h.open("附件/说明.txt", "正常文本");
+    await h.localEdit("附件/说明.txt", "正常\u0000\uFFFD\uFFFD\uFFFD\uFFFD");
+    expect(h.service.getStatusSnapshot().pendingNotes).toBe(0);
+    const result = await h.service.commitAll({ trigger: "manual" });
+    expect(result).toMatchObject({ ok: false, reason: "nothing" });
+    expect(h.fs.exists(MONTH_TARGET)).toBe(false);
+  });
+
+  it("keeps a clean baseline for included files through rename and commits under the renamed path", async () => {
+    const h = createHarness({
+      settings: { includedExtensions: [".md", ".txt"], excludedExtensions: [] }
+    });
+    await h.init();
+    await h.open("资料/记录.txt", "v1");
+    await h.service.noteRenamed("资料/记录.txt", "资料/移动.txt");
+    await h.service.noteOpened("资料/移动.txt", "v1");
+    await h.localEdit("资料/移动.txt", "v1+");
+    expect(h.service.getStatusSnapshot().pendingNotes).toBe(1);
+
+    const pending = pendingDiskFiles(h)[0];
+    if (!pending) throw new Error("pending file missing");
+    expect(JSON.parse(h.fs.read(pending)).sourcePath).toBe("资料/移动.txt");
+    const result = await h.service.commitAll({ trigger: "manual" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(h.fs.read(MONTH_TARGET)).toContain("[[资料/移动.txt|移动]]");
+  });
+});

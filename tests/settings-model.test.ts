@@ -25,6 +25,8 @@ const OLD_V1_2_0_NORMALIZED = {
   destinationRoot: "记录",
   autoCommitHours: 2,
   excludedFolders: ["模板"],
+  includedExtensions: [".md"],
+  excludedExtensions: [],
   showWordCount: false,
   showRatioBar: true,
   showAiSummary: true,
@@ -45,6 +47,8 @@ describe("D2 defaults and fresh installs", () => {
       destinationRoot: "变更记录",
       autoCommitHours: null,
       excludedFolders: [],
+      includedExtensions: [".md"],
+      excludedExtensions: [],
       showWordCount: true,
       showRatioBar: true,
       showAiSummary: false,
@@ -223,5 +227,40 @@ describe("existing normalization behaviour stays intact", () => {
         onboardingDismissed: true
       })
     ).toEqual({ showWordCount: true, showRatioBar: false });
+  });
+
+  it("normalizes included/excluded extension scope while keeping legacy .md inclusion", () => {
+    const migrated = normalizeSettings({ destinationRoot: "记录" });
+    expect(migrated.includedExtensions).toEqual([".md"]);
+    expect(migrated.excludedExtensions).toEqual([]);
+
+    const explicitNone = normalizeSettings({
+      includedExtensions: [],
+      excludedExtensions: [".md", ".png"]
+    });
+    expect(explicitNone.includedExtensions).toEqual([]);
+    expect(explicitNone.excludedExtensions).toEqual([".md", ".png"]);
+
+    const normalized = normalizeSettings({
+      includedExtensions: "MD, *.Canvas, .md, png, bad/token",
+      excludedExtensions: ["PNG", ".png", ".pdf", ".md", 42]
+    });
+    expect(normalized.includedExtensions).toEqual([".canvas", ".md", ".png"]);
+    expect(normalized.excludedExtensions).toEqual([".pdf"]);
+
+    const fallbackIncluded = normalizeSettings({
+      includedExtensions: 123,
+      excludedExtensions: 456
+    });
+    expect(fallbackIncluded.includedExtensions).toEqual([".md"]);
+    expect(fallbackIncluded.excludedExtensions).toEqual([]);
+  });
+
+  it("keeps explicit extension selections when re-normalizing", () => {
+    const raw = normalizeSettings({
+      includedExtensions: [".md", ".canvas"],
+      excludedExtensions: [".excalidraw", ".png"]
+    });
+    expect(normalizeSettings(raw)).toEqual(raw);
   });
 });
