@@ -420,6 +420,9 @@ describe("source overwritten by sync", () => {
     expect(countOccurrences(target, "## 2026-12-25")).toBe(1);
     // The synced content is now the clean baseline; future local edits build on it.
     expect(h.fs.exists(NOTE)).toBe(true);
+    // Advance the clock so the second record sorts after the first by createdAt
+    // regardless of timezone-dependent commitId hash order within the same minute.
+    h.advance(1000);
     await h.localEdit(NOTE, "device B overwrite\nnext local\n");
     const next = await h.service.commitAll({ trigger: "manual" });
     expect(next.ok).toBe(true);
