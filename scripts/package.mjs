@@ -15,8 +15,8 @@ if (manifest.version !== pkg.version) {
 if (versions[manifest.version] !== manifest.minAppVersion) {
   throw new Error(`versions.json entry for ${manifest.version} must equal minAppVersion ${manifest.minAppVersion}`);
 }
-if (!fs.existsSync(path.join(rootDir, "dist", "main.js"))) {
-  throw new Error("dist/main.js is missing. Run npm run build first.");
+if (!fs.existsSync(path.join(rootDir, "main.js"))) {
+  throw new Error("main.js is missing. Run npm run build first.");
 }
 
 function crlfUtf8(text) {
@@ -37,10 +37,12 @@ fs.mkdirSync(path.join(pluginDir, "docs"), { recursive: true });
 
 const textFiles = [
   { source: "manifest.json", target: "manifest.json" },
-  { source: "dist/main.js", target: "main.js" },
+  { source: "main.js", target: "main.js" },
   { source: "styles.css", target: "styles.css" },
   { source: "README.md", target: "README.md", transform: packageReadme },
-  { source: "LICENSE", target: "LICENSE" }
+  { source: "README.zh-CN.md", target: "README.zh-CN.md" },
+  { source: "LICENSE", target: "LICENSE" },
+  { source: "THIRD_PARTY_NOTICES.md", target: "THIRD_PARTY_NOTICES.md" }
 ];
 const zipEntries = {};
 for (const file of textFiles) {

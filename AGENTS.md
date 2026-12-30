@@ -38,6 +38,18 @@
 
 <!-- 本区由 workspace-init 创建一次，之后不再改写。项目专属规则写在这里。 -->
 
+### 官方插件商店合规口径（2026-12-30，最高优先级）
+
+- **提交渠道**：Obsidian 自 2026-05 起使用 <https://community.obsidian.md/> 开发者后台提交（需 Obsidian 账号并连接拥有仓库的 GitHub 账号），不再向 `obsidian-releases` 提 PR；只需提交初始版本，后续通过 GitHub Release 更新。规则依据：`docs.obsidian.md/community-directory/developer-policies`、`submission-requirements-for-plugins`、`submit-plugin`、`manage-entry` 与官方 `eslint-plugin-obsidianmd` 0.6.0 推荐配置。
+- **清单**：`manifest.json` 的 id `record-my-learning`、name `Record My Learning`、version `2.0.0`、**minAppVersion `1.11.5`**、**isDesktopOnly `false`**；description 为英文（≤250 字符、以句点结尾、不含 "Obsidian"）：`Record note changes locally as git-style diffs, stored in compressed monthly JSON sync stores, with a read-only review view, Markdown export, configurable record scope, and optional AI summaries.`；`versions.json` 的 `2.0.0` 映射 `1.11.5`。
+- **跨平台限制**：禁止引入 Node.js/Electron API（`fs`/`path`/`os`/`window.require`/`child_process`/`electron` 等）；所有文件读写走 Obsidian Vault/Adapter API，网络请求只走 `requestUrl`。Markdown 导出写入仓库内固定文件夹 `EXPORT_DIR = "Record My Learning Export"`（`vault.adapter.list/readBinary` + `vault.createFolder/create/process`），`src/core/record-export.ts#escapeMarkdownLinksForVault` 转义全部方括号，导出文件不创建 Obsidian 链接；`EXPORT_DIR` 在 `src/core/paths.ts#isAutoExcludedPath` 自动排除、`validateDestinationRoot` 禁止作为记录根目录。桌面端与移动端共用同一实现。
+- **密钥**：API Key 只存 `app.secretStorage`（Obsidian 1.11.5+ 加密落盘），禁止回退 `local/secrets.json`、禁止写入 `data.json`/同步；`LocalStore` 不再有 `secretsPath`/`loadSecrets`/`saveSecrets`。
+- **披露与文档**：`README.md` 为英文主文档、`README.zh-CN.md` 为中文版；必须明确写出：默认无网络请求，仅用户启用 AI 并配置 OpenAI 兼容端点时发送哪些数据；API Key 存 SecretStorage；**不访问仓库外文件**；无遥测/广告/自动更新；费用与第三方许可证。`THIRD_PARTY_NOTICES.md` 收录 `diff`（BSD-3-Clause）与 `fflate`（MIT），全文写入 `main.js` banner。
+- **代码规范**：`eslint.config.mjs` 使用官方推荐配置，`npm run lint` 当前 **0 error、1 条非阻断 warning**（`settings-tab/prefer-setting-definitions`，保留自定义设置页）；禁止 `innerHTML` 写 DOM（统一用 `src/ui/ratio-bar.ts` 等 DOM 构建辅助）、禁止 iOS 不支持的 lookbehind、禁用注释不可禁用 `obsidianmd/hardcoded-config-path` 与 `@typescript-eslint/no-deprecated`（跨窗口判断用 `src/ui/dom.ts#isInstanceOf`，运行时传 `Vault#configDir`）。
+- **构建与发布**：`npm run build` = `tsc --noEmit && node esbuild.config.mjs production && node scripts/normalize-eol.mjs main.js`，输出仓库根目录 `main.js`（已 gitignore，不提交；banner `record-my-learning v2.0.0` + 第三方许可证全文；UTF-8 无 BOM + CRLF）；不再使用 `dist/main.js`。`.github/workflows/release.yml` 仅在 tag 与 manifest version 完全一致时运行 lint/test/build，使用 `actions/attest@v4` 生成 `main.js`/`manifest.json`/`styles.css` 的构建溯源证明并创建 GitHub Release；**tag 必须无 `v` 前缀（`2.0.0`）**。`npm run package` 生成 `release/record-my-learning-2.0.0.zip`、`release/SHA256SUMS.txt` 与 `release/record-my-learning/`（含 README、README.zh-CN、LICENSE、THIRD_PARTY_NOTICES、docs）。
+- **验证口径**：`tsc --noEmit` 0 错误；`npm run lint` 0 error / 1 warning；Vitest **20 个测试文件、349 个用例**全部通过（新增 `tests/record-export.test.ts` 4 例）；真实 Obsidian 1.15.0 隔离冒烟 **14/14 通过**（`.tmp/ncl-compliance-smoke` 已清理，验证加载、7 命令、迁移、SecretStorage 无明文回退、导出弹窗、仓库内导出、转义无链接、导出目录不触发待记录、回顾视图、无运行期异常）。真实双端 Obsidian Sync、移动端实机与 1.11.5 最低版本实机未验证，不得写成已验证。
+- **提交/发布状态**：待执行（Push + Release + community.obsidian.md 提交结果记录在 `memory/release-checklist.md` 与 CHANGELOG）。
+
 ### v2.0.0 当前口径（2026-12-30，优先于以下历史说明）
 
 - **当前版本 v2.0.0（已本地提交，未推送/发布到 GitHub）**。记录存储为按月 gzip 压缩 JSON：`<destinationRoot>/YYYY-MM.ncl.json.gz`（`record-store.ts`，`format="record-my-learning-store"`、`schemaVersion=1`），不再写入 Markdown 月记；来源引用保存在 JSON 字段中，不产生 Obsidian 出链/反向链接/图谱边。设置仍 12 字段。

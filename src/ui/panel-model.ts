@@ -302,9 +302,10 @@ export function summarizePanelCards(cards: readonly RecordPanelCard[]): RecordPa
 export function resolvePanelTarget(
   settings: Pick<LedgerSettings, "destinationRoot">,
   now: number,
-  override?: RecordPanelTargetInfo
+  override?: RecordPanelTargetInfo,
+  configDir = ""
 ): RecordPanelTargetInfo {
-  return override ?? resolvePeriodicPath(settings, now);
+  return override ?? resolvePeriodicPath(settings, now, configDir);
 }
 
 function formatHours(hours: number): string {

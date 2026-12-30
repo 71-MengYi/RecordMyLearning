@@ -21,7 +21,7 @@ import {
   resolvePeriodicPath,
   validateDestinationRoot
 } from "./core/paths";
-import { computePercentages, renderRatioBar } from "./core/render";
+import { computePercentages } from "./core/render";
 import { formatTime } from "./core/time";
 import type { StatusSnapshot } from "./core/ledger";
 import type NoteChangeLedgerPlugin from "./main";
@@ -32,6 +32,7 @@ import {
 } from "./settings-model";
 import { cloneSettings } from "./settings-merge";
 import { collectScopeVaultSnapshot } from "./scope-vault";
+import { renderRatioBarElement } from "./ui/ratio-bar";
 import { RecordScopeModal, type ScopeTab } from "./ui/scope-modal";
 
 const AI_PRESETS: Array<{ label: string; baseUrl: string; model: string }> = [
@@ -363,8 +364,8 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     }
     try {
       const result = action.call(this.plugin);
-      if (result && typeof (result as Promise<void>).then === "function") {
-        void (result as Promise<void>).catch((error: unknown) => {
+      if (result && typeof result.then === "function") {
+        void result.catch((error: unknown) => {
           new Notice(
             `操作失败：${error instanceof Error ? error.message : String(error)}`,
             5000
@@ -444,7 +445,11 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       text: "不需要先读文档：按下面三步完成第一次记录即可。自动记录与 AI 都是可选项，稍后可以随时在下方调整。"
     });
 
-    const target = resolvePeriodicPath(this.plugin.settings, Date.now());
+    const target = resolvePeriodicPath(
+      this.plugin.settings,
+      Date.now(),
+      this.app.vault.configDir
+    );
     const steps = card.createEl("ol", { cls: "ncl-onboarding-steps" });
 
     const step1 = steps.createEl("li", { cls: "ncl-onboarding-step" });
@@ -543,7 +548,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       this.reportRenderFailure("待记录状态", error);
     }
     const hasConflict = Boolean(snapshot.conflict && snapshot.pendingNotes > 0);
-    const target = resolvePeriodicPath(settings, Date.now());
+    const target = resolvePeriodicPath(settings, Date.now(), this.app.vault.configDir);
     let auto: ReturnType<NoteChangeLedgerPlugin["getAutoScheduleInfo"]> = {
       enabled: settings.autoCommitHours !== null,
       hours: settings.autoCommitHours,
@@ -701,7 +706,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       () => this.invokePluginAction("openExportDialog"),
       {
         variant: "ghost",
-        title: "导出记录到仓库外的 Markdown 文件夹（桌面端）"
+        title: "导出记录为 Markdown（仓库内 Record My Learning Export 文件夹）"
       }
     );
   }
@@ -719,7 +724,10 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
 
     const updatePreview = (): void => {
       try {
-        const rootError = validateDestinationRoot(settings.destinationRoot);
+        const rootError = validateDestinationRoot(
+          settings.destinationRoot,
+          this.app.vault.configDir
+        );
         const error = rootError ?? "";
         this.setFieldError(errorEl, error);
         if (rootInput) {
@@ -751,11 +759,13 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
             ).getTime();
             const current = resolvePeriodicPath(
               { destinationRoot: settings.destinationRoot },
-              currentTs
+              currentTs,
+              this.app.vault.configDir
             );
             const next = resolvePeriodicPath(
               { destinationRoot: settings.destinationRoot },
-              nextMonthTs
+              nextMonthTs,
+              this.app.vault.configDir
             );
             const rows: Array<{ label: string; value: string }> = [
               {
@@ -772,7 +782,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
               },
               {
                 label: "导出范围",
-                value: "仅本月或全部记录；导出到仓库外文件夹"
+                value: "仅本月或全部记录；导出到仓库内 Record My Learning Export 文件夹"
               }
             ];
             for (const row of rows) {
@@ -785,7 +795,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
             }
             previewEl.createDiv({
               cls: "ncl-settings-path-note",
-              text: "以上为按当前日期计算的示例数据，并非已提交记录。同步月片按需自动创建；导出时才生成现行 Markdown 记录格式，默认导出到仓库外以避免重新建立链接。"
+              text: "以上为按当前日期计算的示例数据，并非已提交记录。同步月片按需自动创建；导出时才生成现行 Markdown 记录格式，写入仓库内 Record My Learning Export 文件夹，来源引用会转义为字面文本，不创建 Obsidian 链接。"
             });
           }
         }
@@ -838,7 +848,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       text: "记录字段：每条记录保存日期（提交时本地日期）、时间、来源、统计、摘要与标记；直接看回顾时间线即可，不再从同步文件读取 Markdown 链接。"
     });
     ruleList.createEl("li", {
-      text: "导出格式：需要原生 Markdown 时使用导出，按天生成 ## YYYY-MM-DD 标题与单行记录，格式与旧月记一致；导出目录必须在仓库外。"
+      text: "导出格式：需要原生 Markdown 时使用导出，按天生成 ## YYYY-MM-DD 标题与单行记录，写入仓库内 Record My Learning Export 文件夹；来源引用以转义文本保存，不创建 Obsidian 链接，该文件夹自动排除在记录范围外。"
     });
     ruleList.createEl("li", {
       text: "旧版迁移：记录根目录直属的 YYYY-MM.md 会自动迁移到压缩同步月片，原文件归档为 legacy/YYYY-MM.md.bak（非 Markdown 后缀），不会自动删除。"
@@ -1357,7 +1367,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
         text: `🟨${percentages.modified.toFixed(1)}% 🟩${percentages.added.toFixed(1)}% 🟥${percentages.removed.toFixed(1)}%`
       });
       const barHost = line.createSpan({ cls: "ncl-settings-preview-bar" });
-      barHost.innerHTML = renderRatioBar(DEMO_STATS, percentages);
+      renderRatioBarElement(barHost, DEMO_STATS, percentages);
     }
     if (summaryMode === "success") {
       line.createSpan({ cls: "ncl-settings-preview-sep", text: " · " });
@@ -1970,7 +1980,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     privacy.createEl("strong", { text: "隐私与回退" });
     privacy.createEl("p", {
       cls: "ncl-settings-ai-note-text",
-      text: "只有在启用「AI 总结与回顾寄语」并提交记录，或回顾视图自动生成每周寄语/点击「换一句」时才会发起请求。记录摘要请求包含改动统计、笔记名与截断后的 diff 片段；回顾寄语请求仅包含所选范围的统计、笔记名与已有摘要片段，不包含笔记正文。寄语按自然周缓存到本机 local/review-motto-cache.json，不随 Sync 同步。Base URL、模型名与超时随插件设置保存在 data.json；API Key 保存在本机系统密钥存储（旧版回退 local/secrets.json），不写入 data.json、不随 Sync 同步。未配置、超时或调用失败时不会丢失记录：记录行内保留「本地回退（原因）：」标签并使用本地摘要，回顾寄语显示本地生成文案。"
+      text: "只有在启用「AI 总结与回顾寄语」并提交记录，或回顾视图自动生成每周寄语/点击「换一句」时才会发起请求。记录摘要请求包含改动统计、笔记名与截断后的 diff 片段；回顾寄语请求仅包含所选范围的统计、笔记名与已有摘要片段，不包含笔记正文。寄语按自然周缓存到本机 local/review-motto-cache.json，不随 Sync 同步。Base URL、模型名与超时随插件设置保存在 data.json；API Key 保存在 Obsidian 的 SecretStorage（系统密钥存储），不写入 data.json、不随 Sync 同步。未配置、超时或调用失败时不会丢失记录：记录行内保留「本地回退（原因）：」标签并使用本地摘要，回顾寄语显示本地生成文案。"
     });
   }
 
@@ -2163,10 +2173,10 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       "官方 Obsidian Sync 只同步插件目录顶层的四个文件：manifest.json、main.js、styles.css、data.json（需在各设备的 Sync 设置中开启「已安装的社区插件」），以及仓库里的普通笔记。data.json 只保存跨设备共享的设置，不保存待记录、回顾缓存或设备临时状态。"
     );
     addItem(
-      "local/ 子目录（pending、targets、runtime，以及旧版回退的 secrets.json）与点文件不会被 Sync 同步：待记录 diff 只留在当前设备，未记录前其他设备看不到。"
+      "local/ 子目录（pending、targets、runtime、rename-patches、review-motto-cache）与点文件不会被 Sync 同步：待记录 diff 只留在当前设备，未记录前其他设备看不到。"
     );
     addItem(
-      "API Key 按设备保存在本机系统密钥存储（旧版回退 local/secrets.json），不写入 data.json、不随 Sync 同步；每台设备需要分别填写，插件不会借用其他设备的 Key。未填写且非本机回环地址时按「本地回退（未配置 AI）」处理。"
+      "API Key 按设备保存在 Obsidian 的 SecretStorage（系统密钥存储），不写入 data.json、不随 Sync 同步；每台设备需要分别填写，插件不会借用其他设备的 Key。未填写且非本机回环地址时按「本地回退（未配置 AI）」处理。"
     );
     addItem(
       "Markdown 笔记冲突由 Sync 按各设备设置自动合并，或生成 <原名>.sync-conflict-* 冲突文件；插件写入前会校验目标指纹，遇到冲突时保留待记录，并在你选择后另存为 *.冲突副本-* 副本。插件对这两类副本只读保留，不会自动删除或改写。"
@@ -2175,7 +2185,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       "单个同步文件受订阅档位限制：Standard 5 MB / Plus 200 MB。记录按月压缩为 YYYY-MM.ncl.json.gz；单月文件接近上限时（约超过 4 MB）建议先导出归档，再手动整理已有记录，避免单个同步文件过大。"
     );
     addItem(
-      "不要同时使用 Syncthing、OneDrive、iCloud、Git 等第三方同步工具同步同一仓库或插件目录，否则可能产生重复或损坏文件；如必须使用，请自行忽略 .obsidian/plugins/record-my-learning/local/。"
+      `不要同时使用 Syncthing、OneDrive、iCloud、Git 等第三方同步工具同步同一仓库或插件目录，否则可能产生重复或损坏文件；如必须使用，请自行忽略 ${this.app.vault.configDir}/plugins/${this.plugin.manifest.id}/local/。`
     );
     body.createEl("p", {
       cls: "ncl-settings-sync-source",

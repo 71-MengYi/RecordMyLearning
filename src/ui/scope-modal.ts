@@ -532,7 +532,7 @@ export class RecordScopeModal extends Modal {
   }
 
   private isFolderAutoExcluded(path: string): boolean {
-    return isAutoExcludedPath(path, this.options.settings);
+    return isAutoExcludedPath(path, this.options.settings, this.app.vault.configDir);
   }
 
   private isFolderInheritedExcluded(path: string): boolean {

@@ -223,7 +223,7 @@ export function parseRecordLine(text: string, lineIndex = 0): ParsedRecordLine |
   const timeMatch = trimmedRight.match(TIME_PREFIX_RE);
   if (!timeMatch) return null;
   const timeStart = timeMatch[1] as string;
-  const timeEnd = (timeMatch[2] as string | undefined) ?? timeStart;
+  const timeEnd = (timeMatch[2]) ?? timeStart;
   if (!isValidClock(timeStart) || !isValidClock(timeEnd)) return null;
   const afterTime = timeMatch[3] as string;
   const markerMatch = afterTime.match(TRAILING_MARKER_RE);
@@ -236,7 +236,7 @@ export function parseRecordLine(text: string, lineIndex = 0): ParsedRecordLine |
   const subjectMatch = body.match(SUBJECT_RE);
   if (!subjectMatch) return null;
   const linkTarget = ((subjectMatch[1] ?? subjectMatch[3]) as string).trim();
-  const rawAlias = ((subjectMatch[2] ?? subjectMatch[4]) as string | undefined)?.trim();
+  const rawAlias = ((subjectMatch[2] ?? subjectMatch[4]))?.trim();
   const flags = subjectMatch[5] as string;
   const remainder = subjectMatch[6] as string;
   if (!linkTarget) return null;

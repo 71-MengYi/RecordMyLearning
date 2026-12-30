@@ -30,6 +30,15 @@ export interface ExportedMarkdownMonth {
   content: string;
 }
 
+/**
+ * Escapes square brackets so exported Markdown written inside the vault never
+ * creates Obsidian wikilinks or Markdown links. Reading view still shows the
+ * original `[[note]]` text.
+ */
+export function escapeMarkdownLinksForVault(markdown: string): string {
+  return markdown.replace(/\[/g, "\\[").replace(/\]/g, "\\]");
+}
+
 export function buildExportMarkdownFiles(
   documents: readonly RecordStoreDocument[]
 ): ExportedMarkdownMonth[] {
@@ -39,6 +48,6 @@ export function buildExportMarkdownFiles(
     .map((doc) => ({
       month: doc.month,
       fileName: `${doc.month}.md`,
-      content: renderStoredMonthMarkdown(doc.month, doc.records)
+      content: escapeMarkdownLinksForVault(renderStoredMonthMarkdown(doc.month, doc.records))
     }));
 }

@@ -7,6 +7,7 @@ source: 2026-12-25 v1.4.0 发布整理 + 2026-12-28 记录范围选择器实现 
 ---
 
 ## v2.0.0 当前实现（2026-12-30，优先于以下历史记录）
+- **2026-12-30 官方插件商店合规改造（当前口径，优先于以下旧导出/密钥描述）**：`manifest.json` 英文描述、`minAppVersion: 1.11.5`、`isDesktopOnly: false`；移除全部 Node/Electron API，导出改用 Vault API 写入仓库内固定文件夹 `Record My Learning Export/YYYY-MM.md`（`escapeMarkdownLinksForVault` 转义方括号防链接；`EXPORT_DIR` 自动排除且禁止作为记录根目录）；API Key 仅存 `app.secretStorage`（删除 `local/secrets.json` 回退与 `LocalStore` 密钥读写）；新增 `eslint.config.mjs`（官方 `eslint-plugin-obsidianmd` 0.6.0 推荐配置，0 error、1 条声明式设置 warning）、`THIRD_PARTY_NOTICES.md`（全文写入 `main.js` banner）、`.github/workflows/release.yml`（tag 无 `v` 前缀、lint/test/build、`actions/attest@v4` 溯源证明、自动发布三件套）；构建输出根目录 `main.js`（386,758 字节，gitignored，不再用 `dist/main.js`）；README.md 英文主文档 + README.zh-CN.md；`tsc --noEmit` 0 错误；**20 个测试文件、349 个用例通过**；真实 Obsidian 1.15.0 隔离冒烟 **14/14**（加载、7 命令、旧月记迁移、SecretStorage、导出弹窗、导出内容转义、links=0/resolvedLinks 空、导出目录不进入 pending、回顾渲染、无异常；`.tmp/ncl-compliance-smoke` 已清理）。真实双端 Sync、移动端实机与 1.11.5 实机未验证。发布/提交结果见 release-checklist。
 - 记录存储改为按月 gzip 压缩 JSON 同步月片 `<destinationRoot>/YYYY-MM.ncl.json.gz`（`src/core/record-store.ts`，`format="record-my-learning-store"`、`schemaVersion=1`）；不再生成 Markdown 月记，来源引用在 JSON 字段中，不产生 Obsidian 出链/反向链接。
 - 旧 `YYYY-MM.md` 启动自动迁移并归档 `<root>/legacy/YYYY-MM.md.bak`（保留手写内容/原始字节，不自动删除）；主进程调用 `metadataCache.deletePath` 清理归档缓存；旧冲突副本只读不动；回顾在月片缺失时可只读回退旧 md。
 - `LedgerService` 二进制 `VaultIO` 写入、字节哈希 drift 校验、稳定性等待、回读解压校验、幂等；冲突 `merge` 按记录 id 并集，`copy` 写 `YYYY-MM.冲突副本-*.ncl.json.gz`；重命名跟随更新月片引用，失败记 `local/rename-patches.json`。

@@ -334,7 +334,12 @@ describe("time and status helpers", () => {
     expect(illegal.ok).toBe(false);
     if (!illegal.ok) expect(illegal.error).toContain("不能包含 . 或 ..");
 
-    const systemDir = resolvePanelTarget({ destinationRoot: ".obsidian/记录" }, now);
+    const systemDir = resolvePanelTarget(
+      { destinationRoot: ".obsidian/记录" },
+      now,
+      undefined,
+      ".obsidian"
+    );
     expect(systemDir.ok).toBe(false);
     if (!systemDir.ok) expect(systemDir.error).toContain("系统目录");
   });

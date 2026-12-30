@@ -70,11 +70,15 @@ function errorText(error: unknown): string {
       const json = JSON.stringify(error);
       if (json && json !== "{}" && json !== "null") return json;
     } catch {
-      // Fall through to String() below.
+      // Fall through to the generic message below.
     }
+    return "未知错误（无法转换为文本）";
+  }
+  if (typeof error === "number" || typeof error === "boolean" || typeof error === "bigint") {
     return String(error);
   }
-  return String(error);
+  if (typeof error === "symbol") return error.description ?? "Symbol";
+  return "未知错误（没有提供错误信息）";
 }
 
 function setDecorativeIcon(parent: HTMLElement, iconName: string): void {
@@ -748,7 +752,7 @@ export class ConfirmModal extends Modal {
     if (errorEl) {
       errorEl.focus({ preventScroll: true });
     } else if (this.options.warning) {
-      setTimeout(() => {
+      window.setTimeout(() => {
         if (cancel.isConnected && !this.busy && !cancel.disabled) {
           cancel.focus({ preventScroll: true });
         }

@@ -19,9 +19,9 @@ export interface AutoCommitSchedulerOptions {
 const MAX_TIMEOUT_MS = 2_147_000_000;
 
 const defaultTimers: TimerApi = {
-  setTimeout: (handler, ms) => globalThis.setTimeout(handler, ms),
+  setTimeout: (handler, ms) => window.setTimeout(handler, ms),
   clearTimeout: (handle) => {
-    globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>);
+    window.clearTimeout(handle as number);
   }
 };
 

@@ -2,8 +2,8 @@
   "id": "record-my-learning",
   "name": "Record My Learning",
   "version": "2.0.0",
-  "minAppVersion": "1.6.0",
-  "description": "用本地隐藏的 git 风格 diff 记录笔记变更：写入按月 gzip 压缩 JSON 同步月片，不在 Obsidian 中产生记录链接，支持回顾时间线、Markdown 导出、记录范围选择、字数比例条与可选 AI 总结。",
+  "minAppVersion": "1.11.5",
+  "description": "Record note changes locally as git-style diffs, stored in compressed monthly JSON sync stores, with a read-only review view, Markdown export, configurable record scope, and optional AI summaries.",
   "author": "Meng Yi",
   "isDesktopOnly": false
 }

@@ -14,10 +14,14 @@ const defaultFiles = [
   ".gitignore",
   "styles.css",
   "README.md",
+  "README.zh-CN.md",
   "CHANGELOG.md",
+  "THIRD_PARTY_NOTICES.md",
   "AGENTS.md",
   "LICENSE",
-  "dist/main.js",
+  "main.js",
+  "eslint.config.mjs",
+  ".github",
   "src",
   "tests",
   "scripts",
@@ -67,7 +71,14 @@ function walk(target) {
   const stat = fs.statSync(target);
   if (stat.isDirectory()) {
     for (const entry of fs.readdirSync(target).sort()) {
-      if (entry === "node_modules" || entry === ".tmp" || entry === "release") continue;
+      if (
+        entry === "node_modules" ||
+        entry === ".tmp" ||
+        entry === "release" ||
+        entry === ".git"
+      ) {
+        continue;
+      }
       walk(path.join(target, entry));
     }
   } else {

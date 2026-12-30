@@ -53,7 +53,10 @@ export interface ExcludedFolderSummary {
   inheritedCount: number;
 }
 
-const HIDDEN_ROOT_NAMES = new Set([".obsidian", ".trash"]);
+function isHiddenRoot(firstSegment: string, configDir: string): boolean {
+  const normalizedConfigDir = normalizeVaultPath(configDir);
+  return (Boolean(normalizedConfigDir) && firstSegment === normalizedConfigDir) || firstSegment === ".trash";
+}
 
 const BINARY_EXTENSIONS = new Set([
   ".png",
@@ -172,12 +175,14 @@ function sortTree(nodes: ScopeTreeNode[]): void {
 
 /**
  * Builds the folder/file tree shown by the folder selector from a flat vault
- * listing. System folders (.obsidian/.trash) are omitted; empty folders and
- * root-level files are preserved, and folders sort before files.
+ * listing. System folders (the configured config folder and .trash) are
+ * omitted; empty folders and root-level files are preserved, and folders sort
+ * before files.
  */
 export function buildVaultScopeTree(
   entries: readonly ScopeVaultEntry[],
-  knownExtensions: readonly string[] = []
+  knownExtensions: readonly string[] = [],
+  configDir = ""
 ): ScopeTreeNode[] {
   const root: ScopeFolderNode = { kind: "folder", name: "", path: "", children: [] };
   const folders = new Map<string, ScopeFolderNode>([["", root]]);
@@ -202,7 +207,7 @@ export function buildVaultScopeTree(
     const normalized = normalizeVaultPath(entry.path);
     if (!normalized) continue;
     const firstSegment = normalized.split("/")[0] ?? "";
-    if (HIDDEN_ROOT_NAMES.has(firstSegment)) continue;
+    if (isHiddenRoot(firstSegment, configDir)) continue;
 
     if (entry.kind === "folder") {
       ensureFolder(normalized);
@@ -229,19 +234,20 @@ export function buildVaultScopeTree(
 /** Builds a complete vault snapshot from flat file/folder entries. */
 export function createScopeVaultSnapshot(
   entries: readonly ScopeVaultEntry[],
-  knownExtensions: readonly string[] = []
+  knownExtensions: readonly string[] = [],
+  configDir = ""
 ): ScopeVaultSnapshot {
   const visibleEntries = entries.filter((entry) => {
     const normalized = normalizeVaultPath(entry.path);
     if (!normalized) return false;
-    return !HIDDEN_ROOT_NAMES.has(normalized.split("/")[0] ?? "");
+    return !isHiddenRoot(normalized.split("/")[0] ?? "", configDir);
   });
   const filePaths = visibleEntries
     .filter((entry) => entry.kind === "file")
     .map((entry) => entry.path);
   return {
     extensions: countExtensionsFromPaths(filePaths, knownExtensions),
-    tree: buildVaultScopeTree(visibleEntries, knownExtensions)
+    tree: buildVaultScopeTree(visibleEntries, knownExtensions, configDir)
   };
 }
 

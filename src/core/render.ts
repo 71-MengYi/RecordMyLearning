@@ -68,7 +68,7 @@ export function renderRatioBar(stats: DiffStats, percentages = computePercentage
 
 export function wikilinkForNote(path: string, displayName?: string): string {
   const target = linkTargetFromPath(path).replace(/\|/g, "").replace(/\]\]/g, "");
-  const alias = (displayName ?? displayNameFromPath(path)).replace(/[\[\]|]/g, "");
+  const alias = (displayName ?? displayNameFromPath(path)).replace(/[|[\]]/g, "");
   if (!alias || alias === target) return `[[${target}]]`;
   return `[[${target}|${alias}]]`;
 }
@@ -269,7 +269,8 @@ export function normalizeEol(text: string): string {
 
 export function detectEol(raw: string): "\n" | "\r\n" {
   const crlf = (raw.match(/\r\n/g) ?? []).length;
-  const loneLf = (raw.match(/(?<!\r)\n/g) ?? []).length;
+  // Every CRLF contains one LF, so the remaining LFs are bare line endings.
+  const loneLf = (raw.match(/\n/g) ?? []).length - crlf;
   return crlf > loneLf ? "\r\n" : "\n";
 }
 

@@ -1,5 +1,4 @@
 import {
-  FileSystemAdapter,
   MarkdownView,
   Notice,
   Plugin,
@@ -17,13 +16,18 @@ import { LocalStore } from "./core/local-store";
 import { pendingNoteStats } from "./core/pending";
 import { extensionFromPath, normalizeExtensionList } from "./core/extensions";
 import { buildExportMarkdownFiles } from "./core/record-export";
-import { decodeRecordStore, parseRecordStoreFileName } from "./core/record-store";
+import {
+  decodeRecordStore,
+  parseRecordStoreFileName,
+  type RecordStoreDocument
+} from "./core/record-store";
 import {
   ReviewMottoService,
   type ReviewMottoResult
 } from "./core/review-motto";
 import { formatTime } from "./core/time";
 import {
+  EXPORT_DIR,
   formatAutoSchedule,
   formatDateTime,
   isExcludedBySettings,
@@ -106,7 +110,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     this.persistedSettings = cloneSettings(this.settings);
     const pluginDir = `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
     this.store = new LocalStore(this.app.vault.adapter, `${pluginDir}/local`);
-    this.keyStore = new ApiKeyStore(this.app, this.store);
+    this.keyStore = new ApiKeyStore(this.app);
     this.summarizer = new OpenAiCompatibleSummarizer(
       () => this.keyStore.get(),
       obsidianHttpRequester
@@ -116,6 +120,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       vault: createObsidianVaultIO(this.app),
       getSettings: () => this.settings,
       summarizer: this.summarizer,
+      configDir: this.app.vault.configDir,
       onChange: () => this.onLedgerChanged(),
       onWarning: (message) => console.warn(`[record-my-learning] ${message}`)
     });
@@ -299,7 +304,8 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       getAutoScheduleInfo: () => this.getAutoScheduleInfo(),
       getConflictInfo: () => this.getPanelConflictInfo(),
       getLastOperationResult: () => this.lastOperationResult,
-      getTargetInfo: () => resolvePeriodicPath(this.settings, Date.now()),
+      getTargetInfo: () =>
+        resolvePeriodicPath(this.settings, Date.now(), this.app.vault.configDir),
       getActiveEditorOverride: (path) => this.getActiveEditorOverride(path),
       commitAll: (options) => this.commitFromPanel(options),
       requestDiscard: (paths) => this.requestDiscard(paths),
@@ -648,7 +654,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   private isSettingsModalOpen(setting?: { modalEl?: HTMLElement }): boolean {
     try {
       if (setting?.modalEl && setting.modalEl.isConnected) return true;
-      return Boolean(document.querySelector(".modal.mod-settings"));
+      return Boolean(activeDocument.querySelector(".modal.mod-settings"));
     } catch {
       return false;
     }
@@ -988,7 +994,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
         if (!(file instanceof TFile)) return;
         const path = normalizePath(file.path);
         if (isLikelyBinaryExtension(path)) return;
-        if (isExcludedBySettings(path, this.settings)) return;
+        if (isExcludedBySettings(path, this.settings, this.app.vault.configDir)) return;
         const active = this.app.workspace.getActiveFile();
         if (active && normalizePath(active.path) === path) {
           // Non-Markdown editors (Canvas, Excalidraw, etc.) do not emit
@@ -1171,7 +1177,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   private isTrackableVaultFile(file: TFile): boolean {
     const path = normalizePath(file.path);
     if (isLikelyBinaryExtension(path)) return false;
-    return !isExcludedBySettings(path, this.settings);
+    return !isExcludedBySettings(path, this.settings, this.app.vault.configDir);
   }
 
   /**
@@ -1353,35 +1359,8 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     return formatTime(Date.now(), "YYYY-MM");
   }
 
-  private getVaultBasePath(): string | null {
-    const adapter = this.app.vault.adapter;
-    if (adapter instanceof FileSystemAdapter) {
-      try {
-        const base = adapter.getBasePath();
-        return typeof base === "string" && base ? base : null;
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  }
-
-  getDefaultExportDirectory(): string {
-    const base = this.getVaultBasePath();
-    if (!base) return "";
-    const trimmed = base.replace(/[\\/]+$/, "");
-    const slash = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
-    const parent = slash >= 0 ? trimmed.slice(0, slash) : trimmed;
-    return `${parent}/Record My Learning Export`;
-  }
-
   openExportDialog(scope: ExportScope = "all"): void {
-    if (!this.getVaultBasePath()) {
-      new Notice("原生 Markdown 导出仅支持桌面端 Obsidian；当前设备仍可同步与查看回顾。", 5000);
-      return;
-    }
     const host: ExportModalHost = {
-      getDefaultExportDirectory: () => this.getDefaultExportDirectory(),
       currentMonthKey: () => this.currentMonthKey(),
       exportRecords: (request) => this.exportRecords(request)
     };
@@ -1389,45 +1368,13 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   }
 
   async exportRecords(request: ExportRecordsRequest): Promise<ExportRecordsResult> {
-    const basePath = this.getVaultBasePath();
-    if (!basePath) {
-      return {
-        ok: false,
-        message: "原生 Markdown 导出仅支持桌面端 Obsidian；无法定位当前仓库的磁盘路径。"
-      };
-    }
     try {
-      const nodeRequire =
-        (window as unknown as { require?: (id: string) => unknown }).require ??
-        (typeof require === "function" ? require : null);
-      if (!nodeRequire) {
-        return { ok: false, message: "当前环境无法访问桌面文件系统，不能导出。" };
-      }
-      const path = nodeRequire("path") as typeof import("node:path");
-      const fs = nodeRequire("fs/promises") as typeof import("node:fs/promises");
-      const os = nodeRequire("os") as typeof import("node:os");
-      const vaultBase = path.resolve(basePath);
-      const rawDirectory = request.directory.trim();
-      if (!rawDirectory) return { ok: false, message: "请填写导出目录。" };
-      const expanded = rawDirectory.startsWith("~")
-        ? path.join(os.homedir(), rawDirectory.slice(1))
-        : rawDirectory;
-      const destination = path.resolve(expanded);
-      const relative = path.relative(vaultBase, destination);
-      if (
-        relative === "" ||
-        (!relative.startsWith("..") && !path.isAbsolute(relative))
-      ) {
-        return {
-          ok: false,
-          message: "导出目录不能位于当前 Obsidian 仓库内，否则 Obsidian 会重新索引导出文件中的链接。请选择仓库外的目录。"
-        };
-      }
       const settings = this.settings;
       const root = settings.destinationRoot.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
       if (!root) return { ok: false, message: "记录根目录为空，无法读取记录。" };
-      const listing = await this.app.vault.adapter.list(normalizePath(root));
-      const docs = [];
+      const vault = this.app.vault;
+      const listing = await vault.adapter.list(normalizePath(root));
+      const docs: RecordStoreDocument[] = [];
       for (const filePath of listing.files.slice().sort()) {
         const normalized = normalizePath(filePath).replace(/\\/g, "/");
         const slash = normalized.lastIndexOf("/");
@@ -1436,7 +1383,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
         const parsedName = parseRecordStoreFileName(fileName);
         if (!parsedName) continue;
         try {
-          const buffer = await this.app.vault.adapter.readBinary(normalizePath(normalized));
+          const buffer = await vault.adapter.readBinary(normalizePath(normalized));
           const doc = decodeRecordStore(new Uint8Array(buffer), parsedName.month);
           docs.push(doc);
         } catch (error) {
@@ -1461,32 +1408,46 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
         };
       }
       const files = buildExportMarkdownFiles(selected);
+      const folderPath = normalizePath(EXPORT_DIR);
+      const existingFolder = vault.getAbstractFileByPath(folderPath);
+      if (existingFolder && !(existingFolder instanceof TFolder)) {
+        return { ok: false, message: `导出路径「${folderPath}」已存在但不是文件夹。` };
+      }
+      const targets = files.map((file) => ({
+        file,
+        path: `${folderPath}/${file.fileName}`
+      }));
       if (!request.overwrite) {
-        for (const file of files) {
-          const target = path.join(destination, file.fileName);
-          try {
-            await fs.access(target);
+        for (const target of targets) {
+          if (vault.getAbstractFileByPath(target.path)) {
             return {
               ok: false,
-              message: `目标目录已存在 ${file.fileName}；请勾选「覆盖已有文件」或更换目录。`
+              message: `导出文件夹中已存在 ${target.file.fileName}；请勾选「覆盖已有文件」后再导出。`
             };
-          } catch {
-            // Missing target is expected.
           }
         }
       }
-      await fs.mkdir(destination, { recursive: true });
+      if (!existingFolder) await vault.createFolder(folderPath);
       const written: string[] = [];
-      for (const file of files) {
-        const target = path.join(destination, file.fileName);
-        const temp = `${target}.tmp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-        await fs.writeFile(temp, file.content.replace(/\r?\n/g, "\r\n"), "utf8");
-        await fs.rename(temp, target);
-        written.push(target);
+      for (const target of targets) {
+        const content = target.file.content.replace(/\r?\n/g, "\r\n");
+        const existing = vault.getAbstractFileByPath(target.path);
+        if (existing) {
+          if (!(existing instanceof TFile)) {
+            return {
+              ok: false,
+              message: `导出目标「${target.path}」不是 Markdown 文件，无法覆盖。`
+            };
+          }
+          await vault.process(existing, () => content);
+        } else {
+          await vault.create(target.path, content);
+        }
+        written.push(target.path);
       }
       return {
         ok: true,
-        message: `已导出 ${written.length} 个月记录为 Markdown：${destination}`,
+        message: `已导出 ${written.length} 个月记录为 Markdown：${folderPath}`,
         files: written
       };
     } catch (error) {

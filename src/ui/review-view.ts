@@ -8,7 +8,8 @@ import {
   type WorkspaceLeaf
 } from "obsidian";
 import type { LedgerSettings } from "../settings-model";
-import { renderRatioBar } from "../core/render";
+import { renderRatioBarElement } from "./ratio-bar";
+import { isInstanceOf } from "./dom";
 import {
   DEFAULT_TIMELINE_BATCH_SIZE,
   HISTORY_WEEKDAY_LABELS,
@@ -136,8 +137,8 @@ const STATUS_ORDER: readonly RecordStatusFilter[] = ["deleted", "merged", "seale
 function runHostCall(invoke: () => Promise<void> | void, action: string): void {
   try {
     const result = invoke();
-    if (result && typeof (result as Promise<void>).then === "function") {
-      void (result as Promise<void>).catch((error: unknown) => {
+    if (result && typeof result.then === "function") {
+      void result.catch((error: unknown) => {
         console.warn(`[record-my-learning] ${action}失败`, error);
       });
     }
@@ -602,7 +603,10 @@ export class ReviewView extends ItemView {
 
   private async readEntries(files: TFile[], failures: Set<string>): Promise<ParsedHistoryFile[]> {
     if (files.length === 0) return [];
-    const results: Array<ParsedHistoryFile | null> = new Array(files.length).fill(null);
+    const results: Array<ParsedHistoryFile | null> = Array.from(
+      { length: files.length },
+      () => null
+    );
     let nextIndex = 0;
     const worker = async (): Promise<void> => {
       while (true) {
@@ -1010,7 +1014,7 @@ export class ReviewView extends ItemView {
   }
 
   private ignoreCardClick(event: MouseEvent): boolean {
-    const target = event.target instanceof Element ? event.target : null;
+    const target = isInstanceOf(event.target, Element) ? event.target : null;
     if (target && target.closest("button, a, input, select, textarea, label, [data-no-card-open]")) {
       return true;
     }
@@ -1100,11 +1104,12 @@ export class ReviewView extends ItemView {
   private captureFocus(): FocusSnapshot | null {
     const root = this.rootEl;
     if (!root) return null;
-    const active = document.activeElement as HTMLElement | null;
-    if (!active || !root.contains(active)) return null;
-    const focusHost = (active.closest("[data-ncl-focus]") as HTMLElement | null) ?? active;
+    const active = activeDocument.activeElement;
+    if (!active) return null;
+    if (!isInstanceOf(active, HTMLElement) || !root.contains(active)) return null;
+    const focusHost = active.closest<HTMLElement>("[data-ncl-focus]") ?? active;
     const key = focusHost.dataset.nclFocus ?? null;
-    const input = active instanceof HTMLInputElement ? active : null;
+    const input = isInstanceOf(active, HTMLInputElement) ? active : null;
     return {
       key,
       selectionStart: input ? input.selectionStart : null,
@@ -1155,7 +1160,7 @@ export class ReviewView extends ItemView {
     }
     if (!target) return;
     target.focus({ preventScroll: true });
-    if (target instanceof HTMLInputElement && snapshot?.selectionStart !== null && snapshot?.selectionStart !== undefined) {
+    if (isInstanceOf(target, HTMLInputElement) && snapshot?.selectionStart !== null && snapshot?.selectionStart !== undefined) {
       try {
         target.setSelectionRange(snapshot.selectionStart, snapshot.selectionEnd ?? snapshot.selectionStart);
       } catch {
@@ -1165,7 +1170,7 @@ export class ReviewView extends ItemView {
   }
 
   private captureScroll(): ScrollSnapshot {
-    const scroller = this.contentEl.closest(".view-content") as HTMLElement | null;
+    const scroller = this.contentEl.closest<HTMLElement>(".view-content");
     return {
       contentTop: this.contentEl.scrollTop,
       scrollerTop: scroller ? scroller.scrollTop : null
@@ -1173,7 +1178,7 @@ export class ReviewView extends ItemView {
   }
 
   private restoreScroll(snapshot: ScrollSnapshot | null, reset: boolean): void {
-    const scroller = this.contentEl.closest(".view-content") as HTMLElement | null;
+    const scroller = this.contentEl.closest<HTMLElement>(".view-content");
     if (snapshot) {
       this.contentEl.scrollTop = snapshot.contentTop;
       if (scroller && snapshot.scrollerTop !== null) scroller.scrollTop = snapshot.scrollerTop;
@@ -1900,9 +1905,9 @@ export class ReviewView extends ItemView {
     config: { firstKey: string; lastKey: string; year?: number }
   ): void {
     container.addEventListener("keydown", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
+      const target = isInstanceOf(event.target, Element) ? event.target : null;
       const button = target
-        ? (target.closest("button.ncl-activity-cell[data-date]") as HTMLButtonElement | null)
+        ? target.closest<HTMLButtonElement>("button.ncl-activity-cell[data-date]")
         : null;
       if (!button || !container.contains(button)) return;
       const key = event.key;
@@ -2425,7 +2430,7 @@ export class ReviewView extends ItemView {
           "aria-label": `改 ${stats.total} 字（+${stats.added} / -${stats.removed} / ~${stats.modified}）`
         }
       });
-      ratio.innerHTML = renderRatioBar(stats);
+      renderRatioBarElement(ratio, stats);
     }
 
     const summaryText = validSummaryText(item);

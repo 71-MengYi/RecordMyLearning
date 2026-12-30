@@ -21,6 +21,8 @@ import {
   type RecordPanelResultView,
   type RecordPanelTargetInfo
 } from "./panel-model";
+import { renderRatioBarElement } from "./ratio-bar";
+import { isInstanceOf } from "./dom";
 
 /**
  * Record panel — host contract (implemented by the plugin / main.ts integration).
@@ -136,8 +138,11 @@ let panelInstanceCounter = 0;
 
 function errorText(error: unknown): string {
   if (error instanceof Error) return error.message.trim() || error.name || "未知错误";
-  const text = String(error ?? "").trim();
-  return text || "未知错误";
+  if (typeof error === "string") return error.trim() || "未知错误";
+  if (typeof error === "number" || typeof error === "boolean" || typeof error === "bigint") {
+    return String(error);
+  }
+  return "未知错误";
 }
 
 function setButtonVisual(
@@ -238,9 +243,9 @@ export class RecordPanelView extends ItemView {
    */
   refresh(): void {
     if (!this.isOpen || !this.rootEl) return;
-    const active = document.activeElement;
+    const active = activeDocument.activeElement;
     let focusKey: string | null = null;
-    if (active instanceof HTMLElement && this.rootEl.contains(active)) {
+    if (isInstanceOf(active, HTMLElement) && this.rootEl.contains(active)) {
       focusKey = this.focusKeyOf(active);
     }
     this.render(focusKey);
@@ -462,7 +467,7 @@ export class RecordPanelView extends ItemView {
       cls: "ncl-button ncl-button-secondary ncl-panel-secondary",
       text: "导出本月记录",
       icon: "download",
-      title: "导出本月记录为 Markdown（仓库外）",
+      title: "导出本月记录为 Markdown（仓库内）",
       focusKey: "export",
       disabled: busy,
       onClick: () =>
@@ -628,10 +633,8 @@ export class RecordPanelView extends ItemView {
     const p = card.percentages;
     const ratioTitle = `改写 ${p.modified.toFixed(1)}% · 新增 ${p.added.toFixed(1)}% · 删除 ${p.removed.toFixed(1)}%`;
     const ratioWrap = meta.createDiv({ cls: "ncl-card-ratio", attr: { title: ratioTitle } });
-    // Controlled HTML from renderRatioBar(): only numeric stats and fixed classes.
-    ratioWrap.innerHTML = card.ratioBarHtml;
-    const bar = ratioWrap.querySelector<HTMLElement>(".ncl-ratio-bar");
-    if (bar) bar.setAttribute("title", ratioTitle);
+    const bar = renderRatioBarElement(ratioWrap, card.stats, card.percentages);
+    bar.setAttribute("title", ratioTitle);
   }
 
   private renderPill(
@@ -966,9 +969,9 @@ export class RecordPanelView extends ItemView {
 
   private async runCommit(busyState: CommitBusyState): Promise<void> {
     if (this.commitBusy) return;
-    const active = document.activeElement;
+    const active = activeDocument.activeElement;
     const originFocusKey =
-      active instanceof HTMLElement && this.rootEl?.contains(active)
+      isInstanceOf(active, HTMLElement) && this.rootEl?.contains(active)
         ? this.focusKeyOf(active)
         : null;
     this.pendingFocusKey =
@@ -1038,11 +1041,11 @@ export class RecordPanelView extends ItemView {
         text: `记录没有完成：${errorText(error)}。待记录变更仍已保留，请稍后重试。`
       };
     } finally {
-      const focused = document.activeElement;
+      const focused = activeDocument.activeElement;
       const root = this.rootEl;
       const focusElsewhere =
-        focused instanceof HTMLElement &&
-        focused !== document.body &&
+        isInstanceOf(focused, HTMLElement) &&
+        focused !== activeDocument.body &&
         !(root && root.contains(focused));
       const restoreKey = focusElsewhere ? null : this.pendingFocusKey;
       this.pendingFocusKey = null;

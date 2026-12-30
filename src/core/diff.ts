@@ -88,7 +88,7 @@ export function diffStats(oldText: string, newText: string): DiffStats {
     changes = diffArrays(beforeChars, afterChars, {
       timeout: 2500,
       maxEditLength: 50_000
-    }) as CharChange[] | undefined;
+    });
   } catch {
     changes = undefined;
   }

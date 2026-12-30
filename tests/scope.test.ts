@@ -191,7 +191,7 @@ describe("folder tree and exclusion inheritance", () => {
   ];
 
   it("builds a folders-first tree, preserves empty folders and omits Obsidian system dirs", () => {
-    const tree = buildVaultScopeTree(entries);
+    const tree = buildVaultScopeTree(entries, [], ".obsidian");
     expect(tree.map((node) => `${node.kind}:${node.name}`)).toEqual([
       "folder:笔记",
       "folder:空文件夹",
@@ -226,7 +226,7 @@ describe("folder tree and exclusion inheritance", () => {
   });
 
   it("creates an extension + tree snapshot from vault entries", () => {
-    const snapshot = createScopeVaultSnapshot(entries);
+    const snapshot = createScopeVaultSnapshot(entries, [], ".obsidian");
     expect(snapshot.extensions).toEqual([
       { extension: ".md", count: 4 },
       { extension: ".png", count: 1 }

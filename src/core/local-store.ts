@@ -36,7 +36,6 @@ export class LocalStore {
   readonly pendingDir: string;
   readonly targetsPath: string;
   readonly runtimePath: string;
-  readonly secretsPath: string;
   readonly renamePatchesPath: string;
   readonly reviewMottoCachePath: string;
   private readonly adapter: AdapterLike;
@@ -48,7 +47,6 @@ export class LocalStore {
     this.pendingDir = `${cleanBase}/pending`;
     this.targetsPath = `${cleanBase}/targets.json`;
     this.runtimePath = `${cleanBase}/runtime.json`;
-    this.secretsPath = `${cleanBase}/secrets.json`;
     this.renamePatchesPath = `${cleanBase}/rename-patches.json`;
     this.reviewMottoCachePath = `${cleanBase}/review-motto-cache.json`;
   }
@@ -207,24 +205,6 @@ export class LocalStore {
     }
     await this.ensureDir(this.baseDir);
     await this.adapter.write(this.renamePatchesPath, JSON.stringify(patches, null, 2));
-  }
-
-  async loadSecrets(): Promise<{ apiKey?: string }> {
-    if (!(await this.adapter.exists(this.secretsPath))) return {};
-    try {
-      const parsed: unknown = JSON.parse(await this.adapter.read(this.secretsPath));
-      if (parsed && typeof parsed === "object" && typeof (parsed as { apiKey?: unknown }).apiKey === "string") {
-        return { apiKey: (parsed as { apiKey: string }).apiKey };
-      }
-    } catch {
-      // Fall through to an empty secret; the settings UI lets the user re-enter it.
-    }
-    return {};
-  }
-
-  async saveSecrets(secrets: { apiKey?: string }): Promise<void> {
-    await this.ensureDir(this.baseDir);
-    await this.adapter.write(this.secretsPath, JSON.stringify(secrets, null, 2));
   }
 
   async loadReviewMottoCache(): Promise<ReviewMottoCacheEntry[]> {

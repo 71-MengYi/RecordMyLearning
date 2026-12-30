@@ -11,6 +11,9 @@ export const RECORD_STORE_SUFFIX = ".ncl.json.gz";
 /** Legacy v1 Markdown monthly record suffix: `${destinationRoot}/YYYY-MM.md`. */
 export const LEGACY_MONTHLY_SUFFIX = ".md";
 
+/** Vault folder used by the cross-platform Markdown export. */
+export const EXPORT_DIR = "Record My Learning Export";
+
 const MONTH_KEY_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 export function isMonthKey(value: string): boolean {
@@ -34,7 +37,15 @@ export interface TargetError {
 
 export type TargetResolution = ResolvedTarget | TargetError;
 
-const ILLEGAL_PATH_CHARS = /[<>:"|?*\u0000-\u001f]/;
+const ILLEGAL_PATH_CHARS = /[<>:"|?*]/;
+
+function hasIllegalPathChar(value: string): boolean {
+  if (ILLEGAL_PATH_CHARS.test(value)) return true;
+  for (let index = 0; index < value.length; index += 1) {
+    if (value.charCodeAt(index) < 0x20) return true;
+  }
+  return false;
+}
 
 export function normalizeVaultPath(input: string): string {
   return input
@@ -44,12 +55,12 @@ export function normalizeVaultPath(input: string): string {
     .replace(/^\/+|\/+$/g, "");
 }
 
-function validatePathShape(path: string, label: string): string | null {
+function validatePathShape(path: string, label: string, configDir: string): string | null {
   if (!path) return `${label}不能为空。`;
   if (path.startsWith("/") || /^[a-zA-Z]:/.test(path)) {
     return `${label}必须是仓库内的相对路径，不能以 / 或盘符开头。`;
   }
-  if (ILLEGAL_PATH_CHARS.test(path)) {
+  if (hasIllegalPathChar(path)) {
     return `${label}包含文件名不支持的字符（< > : " | ? * 或控制字符）；为保证多端同步，请避免在路径中使用冒号等符号。`;
   }
   const segments = path.split("/");
@@ -62,24 +73,32 @@ function validatePathShape(path: string, label: string): string | null {
       return `${label}的路径段不能以空格或点结尾。`;
     }
   }
-  if (segments[0] === ".obsidian" || segments[0] === ".trash") {
+  const normalizedConfigDir = normalizeVaultPath(configDir);
+  if ((normalizedConfigDir && segments[0] === normalizedConfigDir) || segments[0] === ".trash") {
     return `${label}不能指向 Obsidian 的系统目录。`;
+  }
+  if (segments[0] === EXPORT_DIR) {
+    return `${label}不能指向 Markdown 导出文件夹（${EXPORT_DIR}）。`;
   }
   return null;
 }
 
-export function validateDestinationRoot(root: string): string | null {
+export function validateDestinationRoot(
+  root: string,
+  configDir = ""
+): string | null {
   const normalized = normalizeVaultPath(root);
   if (!normalized) return "记录根目录不能为空，请填写仓库内的一个目录，例如「变更记录」。";
-  return validatePathShape(normalized, "记录根目录");
+  return validatePathShape(normalized, "记录根目录", configDir);
 }
 
 export function resolvePeriodicPath(
   settings: Pick<LedgerSettings, "destinationRoot">,
-  timestamp: number
+  timestamp: number,
+  configDir = ""
 ): TargetResolution {
   const root = normalizeVaultPath(settings.destinationRoot);
-  const rootError = validateDestinationRoot(root);
+  const rootError = validateDestinationRoot(root, configDir);
   if (rootError) return { ok: false, error: rootError };
   const monthKey = formatTime(timestamp, MONTHLY_PERIOD_TEMPLATE);
   return {
@@ -123,14 +142,18 @@ export function linkTargetFromPath(path: string): string {
 /** Automatic exclusions independent of user folder selections. */
 export function isAutoExcludedPath(
   path: string,
-  settings: Pick<LedgerSettings, "destinationRoot">
+  settings: Pick<LedgerSettings, "destinationRoot">,
+  configDir = ""
 ): boolean {
   const normalized = normalizeVaultPath(path);
   const root = normalizeVaultPath(settings.destinationRoot);
+  const normalizedConfigDir = normalizeVaultPath(configDir);
   if (root && (normalized === root || normalized.startsWith(`${root}/`))) return true;
   if (
-    normalized === ".obsidian" ||
-    normalized.startsWith(".obsidian/") ||
+    (normalizedConfigDir &&
+      (normalized === normalizedConfigDir || normalized.startsWith(`${normalizedConfigDir}/`))) ||
+    normalized === EXPORT_DIR ||
+    normalized.startsWith(`${EXPORT_DIR}/`) ||
     normalized === ".trash" ||
     normalized.startsWith(".trash/")
   ) {
@@ -142,10 +165,11 @@ export function isAutoExcludedPath(
 /** Automatic exclusions plus the user's excluded folders. */
 export function isPathExcludedBySettings(
   path: string,
-  settings: Pick<LedgerSettings, "destinationRoot" | "excludedFolders">
+  settings: Pick<LedgerSettings, "destinationRoot" | "excludedFolders">,
+  configDir = ""
 ): boolean {
   const normalized = normalizeVaultPath(path);
-  if (isAutoExcludedPath(normalized, settings)) return true;
+  if (isAutoExcludedPath(normalized, settings, configDir)) return true;
   for (const folder of settings.excludedFolders) {
     const clean = normalizeVaultPath(folder);
     if (!clean) continue;
@@ -158,9 +182,13 @@ export function isPathExcludedBySettings(
  * True when a file path is outside the configured recording scope: either
  * auto/explicitly excluded by folder, or its extension is not included.
  */
-export function isExcludedBySettings(path: string, settings: LedgerSettings): boolean {
+export function isExcludedBySettings(
+  path: string,
+  settings: LedgerSettings,
+  configDir = ""
+): boolean {
   const normalized = normalizeVaultPath(path);
-  if (isPathExcludedBySettings(normalized, settings)) return true;
+  if (isPathExcludedBySettings(normalized, settings, configDir)) return true;
   return !isExtensionIncluded(
     normalized,
     settings.includedExtensions,

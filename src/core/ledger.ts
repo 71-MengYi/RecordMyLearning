@@ -109,6 +109,8 @@ export interface LedgerServiceOptions {
   stabilityDelayMs?: number;
   /** Delay before read-back verification after a target write. */
   verifyDelayMs?: number;
+  /** Obsidian configuration folder name from `Vault#configDir`. */
+  configDir?: string;
   onChange?: () => void;
   onWarning?: (message: string) => void;
 }
@@ -216,7 +218,7 @@ class AsyncMutex {
 
 function sleep(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 async function mapWithConcurrency<T>(
@@ -256,6 +258,7 @@ export class LedgerService {
   private renamePatches: RenamePatch[] = [];
   private warnings: string[] = [];
   private lastConflict: CommitConflict | null = null;
+  private readonly configDir: string;
 
   constructor(options: LedgerServiceOptions) {
     this.store = options.store;
@@ -266,6 +269,7 @@ export class LedgerService {
     this.idFactory = options.idFactory ?? defaultIdFactory(options.random);
     this.stabilityDelayMs = options.stabilityDelayMs ?? 180;
     this.verifyDelayMs = options.verifyDelayMs ?? 120;
+    this.configDir = options.configDir ?? "";
     this.onChange = options.onChange;
     this.onWarning = options.onWarning;
   }
@@ -557,14 +561,14 @@ export class LedgerService {
     const normalized = normalizeVaultPath(path);
     if (isLikelyBinaryExtension(normalized)) return false;
     const settings = this.getSettings();
-    if (isExcludedBySettings(normalized, settings)) return false;
-    const target = resolvePeriodicPath(settings, at);
+    if (isExcludedBySettings(normalized, settings, this.configDir)) return false;
+    const target = resolvePeriodicPath(settings, at, this.configDir);
     if (target.ok && target.path === normalized) return false;
     return true;
   }
 
   private isCurrentTarget(path: string, at: number): boolean {
-    const target = resolvePeriodicPath(this.getSettings(), at);
+    const target = resolvePeriodicPath(this.getSettings(), at, this.configDir);
     return target.ok && target.path === normalizeVaultPath(path);
   }
 
@@ -681,7 +685,7 @@ export class LedgerService {
         }
       }
       if (this.targets[from]) {
-        if (!this.targets[to]) this.targets[to] = this.targets[from] as TargetRecord;
+        if (!this.targets[to]) this.targets[to] = this.targets[from];
         delete this.targets[from];
         await this.saveTargetsSafe();
       }
@@ -858,7 +862,7 @@ export class LedgerService {
     for (const path of this.pending.keys()) {
       if (!options.paths || options.paths.has(path)) candidates.add(path);
     }
-    const target = resolvePeriodicPath(settings, options.at);
+    const target = resolvePeriodicPath(settings, options.at, this.configDir);
     const targetPath = target.ok ? target.path : undefined;
 
     for (const path of candidates) {
@@ -878,7 +882,8 @@ export class LedgerService {
 
       if (
         !pendingState &&
-        (isLikelyBinaryExtension(path) || isExcludedBySettings(path, settings))
+        (isLikelyBinaryExtension(path) ||
+          isExcludedBySettings(path, settings, this.configDir))
       ) {
         this.cleanBaselines.delete(path);
         continue;
@@ -940,7 +945,7 @@ export class LedgerService {
   private async commitAllLocked(options: CommitOptions): Promise<CommitResult> {
     const at = this.now();
     const settings = this.getSettings();
-    const target = resolvePeriodicPath(settings, at);
+    const target = resolvePeriodicPath(settings, at, this.configDir);
     if (!target.ok) {
       return { ok: false, reason: "invalid-config", message: target.error };
     }

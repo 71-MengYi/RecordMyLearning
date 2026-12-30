@@ -2,6 +2,20 @@
 
 Record My Learning 的版本变更记录。格式参考 Keep a Changelog，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)；仓库地址 <https://github.com/71-MengYi/RecordMyLearning>。安装包见各版本 GitHub Release 附件 `release/record-my-learning-X.Y.Z.zip`。
 
+## [2.0.0 合规改造] - 2026-12-30（官方插件商店上架）
+
+### Changed
+- **官方 ESLint 与代码合规**：新增 `eslint.config.mjs`（`eslint-plugin-obsidianmd` 0.6.0 推荐配置）与 `npm run lint`；修复全部 24 个 error（`innerHTML` 赋值改为 DOM 构建 `src/ui/ratio-bar.ts`、`no-base-to-string`、控制字符正则、iOS 不兼容的 lookbehind、`no-unsafe-assignment`、无必要类型断言、移除未直接使用的 `moment` 开发依赖等）；`prefer-window-timers`、`prefer-active-doc`、`hardcoded-config-path`（运行时传 `Vault#configDir`）、`prefer-instanceof`（跨窗口安全 `src/ui/dom.ts` 辅助，兼容 Obsidian <1.16）均已处理。最终 **0 error、1 条非阻断建议**（`settings-tab/prefer-setting-definitions`：仍使用自定义设置页，未采用 1.13+ 声明式设置搜索）。
+- **跨平台 Markdown 导出**：移除 `window.require("path"/"fs/promises"/"os")` 等全部 Node.js API，`main.ts#exportRecords` 改用 Obsidian Vault API（`adapter.list/readBinary`、`vault.createFolder/create/process`）写入仓库内固定文件夹 `Record My Learning Export/YYYY-MM.md`；`src/core/record-export.ts#escapeMarkdownLinksForVault` 转义方括号，导出文件不产生 Obsidian 链接；`EXPORT_DIR` 自动排除在记录范围外并禁止充当记录根目录；`ExportRecordsModal` 移除仓库外目录输入，改为只读位置说明；桌面端与移动端均可使用，`isDesktopOnly` 保持 `false`。新增 `tests/record-export.test.ts`（4 例）。
+- **清单与密钥合规**：`manifest.json` 描述改为英文、250 字符内并以句点结尾（不再含 "Obsidian"）；`minAppVersion` 由 1.6.0 升至 **1.11.5**（`versions.json` 同步 `"2.0.0": "1.11.5"`）；API Key 仅存 Obsidian SecretStorage（1.11.5+ 加密落盘），移除 `local/secrets.json` 明文回退及相关读写方法与设置文案。
+- **许可证与发布流程**：新增 `THIRD_PARTY_NOTICES.md`（`diff` 8.0.4 BSD-3-Clause、`fflate` 0.8.2 MIT），其全文写入 `main.js` banner；`esbuild.config.mjs` 输出仓库根目录 `main.js`（不再输出 `dist/main.js`，`main.js` 不提交），`npm run build` 先类型检查再生产构建并规范 CRLF；`scripts/package.mjs` 与 `scripts/normalize-eol.mjs` 适配；新增 `.github/workflows/release.yml`：仅当 tag 与 `manifest.json` 版本完全一致时运行 lint/test/build，生成 `main.js`/`manifest.json`/`styles.css` 的构建溯源证明（actions/attest@v4）并创建 GitHub Release（tag 无 `v` 前缀，v2.0.0 为 `2.0.0`）。
+- **文档与披露**：新增英文主文档 `README.md`（功能、安装、网络访问与发送数据、API Key、无仓库外文件访问、同步边界、费用、构建与第三方许可证）与 `README.zh-CN.md`；同步 `docs/guide.md`、`docs/DESIGN.md`、`docs/index.md`、`docs/PLAN.md` 顶部与规则文件。
+
+### Verification（2026-12-30 实际执行）
+- `tsc --noEmit` 0 错误；`npm run lint` 0 error、1 warning；`vitest run --pool=threads`：**20 个测试文件、349 个用例全部通过**。
+- `npm run build` 成功生成根目录 `main.js`（386,758 字节，含第三方许可证 banner、UTF-8 无 BOM + CRLF）；bundle 不含 `window.require`/`fs`/`path`/`os`/`child_process`/`electron` 引用。
+- **真实 Obsidian 1.15.0 隔离冒烟 14/14 通过**（独立 `--user-data-dir` + `.tmp/ncl-compliance-smoke` vault + CDP，测试后已关闭隔离实例并清理；未触碰用户现有 Obsidian 进程）：`minAppVersion: 1.11.5`、`isDesktopOnly: false` 插件加载成功；7 个命令注册；旧 `YYYY-MM.md` 迁移为压缩月片并归档 `legacy/2026-12.md.bak`；API Key 写入 `app.secretStorage`，未生成 `local/secrets.json`，`data.json` 不含 Key；导出弹窗（独立 about:blank 窗口）仅显示仓库内固定位置 `Record My Learning Export` 与范围/覆盖选项，无目录输入框；导出生成 `Record My Learning Export/2026-12.md`，内容为 `## 2026-12-25` + `\[\[项目/计划|计划\]\]` 转义引用；索引完成后 `links=0`、`embeds=0`、`resolvedLinks[导出路径]={}` 且归档路径无出链；通过 `vault.modify` 修改导出文件后待记录数量不变（`isTrackableVaultFile=false`）；回顾视图渲染迁移后的记录；主页面无运行期异常。
+
 ## [Unreleased] - 2026-12-30
 
 ### Added

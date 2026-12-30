@@ -65,7 +65,7 @@ describe("fixed monthly periodic paths", () => {
   it("rejects unsafe or invalid destination roots", () => {
     expect(validateDestinationRoot("")).toContain("不能为空");
     expect(validateDestinationRoot("../外面")).toContain("..");
-    expect(validateDestinationRoot(".obsidian/记录")).toContain("系统目录");
+    expect(validateDestinationRoot(".obsidian/记录", ".obsidian")).toContain("系统目录");
     expect(validateDestinationRoot("记录:a")).toContain("不支持");
     expect(resolvePeriodicPath({ destinationRoot: "" }, at(2026, 1, 1))).toMatchObject({
       ok: false
@@ -124,11 +124,11 @@ describe("settings and exclusions", () => {
     expect(isExcludedBySettings("模板/日记.md", settings)).toBe(true);
     expect(isExcludedBySettings("归档/旧/a.md", settings)).toBe(true);
     expect(isExcludedBySettings("归档/新/a.md", settings)).toBe(false);
-    expect(isExcludedBySettings(".obsidian/plugins/a.md", settings)).toBe(true);
+    expect(isExcludedBySettings(".obsidian/plugins/a.md", settings, ".obsidian")).toBe(true);
     expect(isExcludedBySettings("普通笔记.md", settings)).toBe(false);
     expect(isAutoExcludedPath("变更记录", settings)).toBe(true);
     expect(isAutoExcludedPath("变更记录/2026-12.md", settings)).toBe(true);
-    expect(isAutoExcludedPath(".obsidian/x", settings)).toBe(true);
+    expect(isAutoExcludedPath(".obsidian/x", settings, ".obsidian")).toBe(true);
     expect(isPathExcludedBySettings("附件/图.png", settings)).toBe(false);
   });
 

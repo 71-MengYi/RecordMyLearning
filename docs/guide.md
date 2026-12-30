@@ -9,14 +9,14 @@
 1. **记录文件改为压缩 JSON**：`<记录根目录>/YYYY-MM.ncl.json.gz`。每月一片、直接位于记录根目录；gzip 压缩的紧凑 JSON，包含 schema 版本、月份、更新时间和结构化记录数组。它不是加密文件，敏感度与旧月记相同。
 2. **不再生成 Markdown 月记**：新记录不写入 `YYYY-MM.md`。因此不会产生 `[[…]]` 出链、反向链接与图谱边，也不会被 Obsidian 当作笔记索引。
 3. **旧数据自动迁移**：启动时扫描记录根目录直属 `YYYY-MM.md`，只提取合法的插件记录行并写入压缩月片；原文件移动到 `<记录根目录>/legacy/YYYY-MM.md.bak`（非 `.md` 后缀、保留原始内容与手写正文、不自动删除）。旧冲突副本（`.冲突副本-*`、`.sync-conflict-*`）保持只读不动。
-4. **查看原生文件改为导出**：命令、回顾视图、记录面板与设置页的“打开当前/今日记录”入口已替换为「导出记录为 Markdown」。导出目录**必须在当前 Obsidian 仓库之外**，避免导出 Markdown 中的 `[[…]]` 又被 Obsidian 索引。
+4. **查看原生文件改为导出**：命令、回顾视图、记录面板与设置页的“打开当前/今日记录”入口已替换为「导出记录为 Markdown」。导出通过 Obsidian Vault API 写入仓库内固定文件夹 `Record My Learning Export/YYYY-MM.md`，桌面端与移动端均可用；导出内容中的方括号会转义为字面文本，不创建 Obsidian 链接，导出文件夹自动排除在记录范围之外。
 5. **回顾卡片不再跳转记录文件**：点击卡片空白处只在摘要被截断或已展开时切换展开/收起；短摘要卡片点击无动作。卡片上的「打开来源笔记」按钮仍打开真正的来源笔记。
 6. **来源重命名跟随**：重命名/移动文件或文件夹时，插件更新受影响月片中的 `sourcePath` 与 `sourceName`；更新失败会记入 `local/rename-patches.json`，在下次提交、回顾刷新或导出前重试。
 
 ## 安装与升级
 
-1. 解压 `record-my-learning-2.0.0.zip`（或使用 `release/record-my-learning/` 文件夹）。
-2. 复制到 `<你的仓库>/.obsidian/plugins/record-my-learning/`。
+1. 从 GitHub Release（tag 为 `2.0.0`）下载 `main.js`、`manifest.json`、`styles.css`，或解压 `record-my-learning-2.0.0.zip`。
+2. 复制到 `<你的仓库>/.obsidian/plugins/record-my-learning/`。插件要求 Obsidian **1.11.5 或更高版本**；桌面端与移动端均可安装（`isDesktopOnly: false`），不使用 Node.js / Electron API。
 3. 重启 Obsidian 或重新加载仓库，在「设置 → 第三方插件」启用「Record My Learning」。
 4. 升级用户：工作区就绪后自动迁移旧 `YYYY-MM.md`；会弹出迁移结果提示。旧版插件与新版本不要在两端长期混用，建议各端一起升级。
 
@@ -90,12 +90,12 @@
 弹窗选项：
 
 - 范围：仅本月（当前日期所在月份）或全部记录；
-- 导出目录：默认 `<仓库父目录>/Record My Learning Export`，可填任意仓库外的绝对路径；
+- 导出位置：仓库内固定文件夹 `Record My Learning Export`（不可修改），通过 Vault API 写入；
 - 覆盖已有同名文件：默认关闭；不勾选时若目标已存在会报错并保留原文件。
 
-导出输出 `<导出目录>/YYYY-MM.md`，每月一个文件，格式与旧月记一致：按日期升序排列 `## YYYY-MM-DD` 标题、空行、单行记录（来源链接、字数、比例条、摘要、状态标记、`%% ncl:… %%`）。导出使用 UTF-8 与 CRLF，临时文件写入后重命名。导出只包含插件记录，不包含归档中的手写正文。
+导出输出 `Record My Learning Export/YYYY-MM.md`，每月一个文件，格式与旧月记基本一致：按日期升序排列 `## YYYY-MM-DD` 标题、空行、单行记录（来源引用、字数、比例条、摘要、状态标记、`%% ncl:… %%`）。来源引用以转义文本 `\[\[…\]\]` 保存，阅读视图显示为字面 `[[…]]` 文本，但不会成为 Obsidian 内部链接、反向链接或图谱边；摘要等文本中的方括号同样转义。导出使用 UTF-8 与 CRLF。导出只包含插件记录，不包含归档中的手写正文。
 
-**安全限制**：若导出目录解析后位于当前仓库内（含仓库根），直接拒绝并提示。这样可避免 Obsidian 再次索引导出 Markdown 中的 `[[…]]`。导出功能仅桌面端可用；移动端可正常同步与查看回顾，但暂不支持原生 Markdown 导出。
+**范围与副作用**：固定导出文件夹与记录根目录、Obsidian 配置目录、`.trash` 一样自动排除在记录范围外（也会在文件夹树中显示为自动排除）；该目录不能作为记录根目录。插件写入导出文件后，Obsidian 会像普通笔记一样索引这两个月文件，但其中没有可解析的链接。导出不再访问仓库外文件，也不依赖 Node.js，桌面端与移动端行为一致。
 
 ## 回顾视图
 
@@ -121,11 +121,11 @@
 
 - 字数开关与三色比例条开关决定**导出 Markdown**时是否显示 `改 N 字（+新增 / -删除 / ~改写）` 与 `🟨改写% 🟩新增% 🟥删除%` + 比例条；回顾卡片始终展示统计与摘要。
 - AI 总结与回顾寄语共用「AI 总结与回顾寄语」开关，默认关闭；成功 AI 摘要直接写摘要正文（无「AI 总结：」前缀）；本地回退保留「本地回退（原因）：」；导入与解析兼容旧前缀；AI 仅在配置可用时调用，失败明确回退。回顾寄语按自然周缓存，AI 关闭 / 未配置 / 失败时显示本地生成文案；AI 请求只包含所选范围统计、最多 4 篇主要笔记的名称与最多 4 条已有摘要片段，不发送笔记正文。
-- API Key 存系统密钥存储（旧版回退 `local/secrets.json`），不写入 `data.json`、不同步；每台设备分别配置。
+- API Key 仅存 Obsidian SecretStorage（1.11.5+ 加密落盘），不写入 `data.json`、`local/`、不同步；每台设备分别配置。旧版明文 `local/secrets.json` 回退已移除。
 
 ## 同步边界与冲突模型
 
-- 同步文件：`<记录根目录>/YYYY-MM.ncl.json.gz`、设置 `data.json`（12 字段）、插件顶层 `manifest.json/main.js/styles.css` 由 Obsidian Sync/社区插件同步管理；待记录、目标指纹、重命名重试队列、回顾寄语缓存 `local/review-motto-cache.json`、API Key 留在 `local/` 或系统密钥存储。
+- 同步文件：`<记录根目录>/YYYY-MM.ncl.json.gz`、设置 `data.json`（12 字段）、插件顶层 `manifest.json/main.js/styles.css` 由 Obsidian Sync/社区插件同步管理；待记录、目标指纹、重命名重试队列、回顾寄语缓存 `local/review-motto-cache.json` 留在 `local/`，API Key 只存 SecretStorage。
 - 写入月片前校验 `lastHash`（字节哈希）；读取前后有稳定性窗口，写入后回读解压并校验本次所有记录标记存在；全部通过才清理 pending，否则保留并返回冲突。
 - 冲突弹窗：`target-drift`（月片被外部修改）、`target-missing`、`target-unstable`、`verify-failed`、`write-failed` 等。选择「合并到最新记录」会重新读取最新月片，按记录 id 并集合并（同 id 同内容去重，同 id 不同内容两条都保留并给冲突条目分配确定性后缀 id），按日期/时间/标记稳定排序后写回；「另存为副本」只写 `YYYY-MM.冲突副本-<时间>.ncl.json.gz`，不改主月片。
 - 冲突副本只读保留，不自动删除/改写/合并，回顾忽略冲突副本；现有 Sync 生成的冲突文件同样只保留不自动合并。
@@ -144,7 +144,7 @@
 | 命令 `record-my-learning:record-current-note`（仅记录当前笔记的变更） | 仅记录当前活动笔记的变更 |
 | 命令 `record-my-learning:resolve-sync-conflict`（处理记录月片的同步冲突） | 打开冲突处理弹窗 |
 | 命令 `record-my-learning:discard-pending-changes`（清空本地待记录变更（不可恢复）） | 二次确认后清空本机 pending，不删除月片/副本/源笔记 |
-| 命令 `record-my-learning:export-records-markdown`（导出记录为 Markdown） | 打开导出弹窗，选择仅本月/全部与仓库外目录 |
+| 命令 `record-my-learning:export-records-markdown`（导出记录为 Markdown） | 打开导出弹窗，选择仅本月/全部，导出到仓库内 `Record My Learning Export` |
 | 命令 `record-my-learning:open-record-panel`（打开记录面板） | 打开记录面板 |
 | 命令 `record-my-learning:open-review-view`（打开回顾） | 打开回顾视图 |
 
@@ -153,24 +153,27 @@
 ## 开发与测试
 
 ```powershell
+npm ci
+npm run lint
 npm run typecheck
 npm test
 npm run build
 npm run package
 ```
 
-- 自动化测试：**19 个测试文件、345 个用例**（`vitest run --pool=threads`），覆盖：
+- `npm run lint` 使用官方 `eslint-plugin-obsidianmd` 推荐配置（0 error、1 条声明式设置建议）；`npm run build` 先类型检查再构建根目录 `main.js`（含 `THIRD_PARTY_NOTICES.md` 许可证 banner），并统一为 UTF-8 无 BOM + CRLF。
+- 自动化测试：**20 个测试文件、349 个用例**（`vitest run --pool=threads`），覆盖：
   - 压缩月片编解码、确定性、损坏/版本/重复 id 拒绝、并集合并、来源重命名；
-  - 旧 Markdown 迁移与导出格式；
+  - 旧 Markdown 迁移与导出格式；`tests/record-export.test.ts`（4）覆盖导出方括号转义、导出目录自动排除/禁止作为记录根目录、自定义配置目录；
   - Ledger 提交/冲突/副本/迁移/重命名跟随/损坏文件拒绝覆盖；
   - 回顾模型直接从月片构建时间线、活跃计数、筛选；
   - 复合拓展名识别、继承与显式排除、二进制复合后缀、范围选择器计数；
   - 时间线记录单条删除（保留其它记录、空月片、外部新增记录、目标哈希刷新、非法路径/缺失/损坏/写入失败拒绝）；
   - 回顾寄语的范围键与周一跨周、未过滤事实摘要、提示词与清洗、本地回退轮换、同周缓存复用、跨周刷新、「换一句」、并发去重、配置失效、本机缓存持久化 / 损坏 / 写盘失败 / 48 条上限；
   - 设置/范围/路径/面板/同步等既有纯模型。
-- 构建：esbuild 同配置生产构建，`dist/main.js` 经 `scripts/normalize-eol.mjs` 统一为 UTF-8 无 BOM + CRLF。
-- 真实 Obsidian 1.15.0 隔离测试（独立 `--user-data-dir` + `.tmp` vault + CDP）已执行：旧月记迁移、旧文件归档、回顾读取压缩月片、短/长摘要卡片点击、无“打开记录笔记”按钮、导出弹窗默认路径与范围、仓库内目录拒绝、仓库外导出成功、重启后旧归档无内部链接；2026-12-30 增量自测验证范围选择器将 `.mtn.md` / `.excalidraw.md` 列为独立胶囊、保存后运行期包含/排除行为正确，以及卡片右键菜单 → 确认弹窗 → 单条记录从月片删除并刷新时间线；回顾寄语增量自测（浅色与深色主题各一次，60 项断言）验证本地回退、外部设置启用 AI、四视图各生成一次并复用当周缓存、「换一句」、重启后周缓存复用与过期范围自动重生、缓存不进入 `data.json`，运行期无异常；结果记录于 CHANGELOG 与 memory。
-- 未验证：真实双端 Obsidian Sync、真实第三方 AI、移动端、Obsidian 1.6.0 最低版本实机与浅/深色/高对比/窄屏/200% 缩放视觉矩阵。
+- 构建：esbuild 生产构建输出根目录 `main.js`，经 `scripts/normalize-eol.mjs` 统一为 UTF-8 无 BOM + CRLF；仓库不提交 `main.js`，由 GitHub Release 分发。
+- 真实 Obsidian 1.15.0 隔离测试（独立 `--user-data-dir` + `.tmp` vault + CDP）已执行：2026-12-30 合规改造冒烟 **14/14 通过**——`minAppVersion: 1.11.5` 且 `isDesktopOnly: false` 的插件在 Obsidian 1.15.0 加载成功；7 个命令注册；旧 `YYYY-MM.md` 迁移为 `.ncl.json.gz` 并归档；API Key 写入 `app.secretStorage`，未出现 `local/secrets.json`，`data.json` 不含 Key；导出弹窗显示仓库内固定位置且无目录文本输入；导出生成 `Record My Learning Export/2026-12.md`，内容为 `## 2026-12-25` + `\[\[项目/计划|计划\]\]` 转义引用；索引后 `links=0`、`embeds=0`、`resolvedLinks[导出路径]={}`；修改导出文件后待记录数量不变且 `isTrackableVaultFile=false`；回顾视图渲染 1 条记录；主页面无运行期异常。此前实测还覆盖范围选择器（`.mtn.md` / `.excalidraw.md` 独立胶囊与运行期包含/排除）、卡片右键删除记录，以及回顾寄语（浅色与深色主题各一次，60 项断言：本地回退、外部设置启用 AI、四视图周缓存、「换一句」、重启复用与过期重生、缓存不进入 `data.json`）；结果记录于 CHANGELOG 与 memory。
+- 未验证：真实双端 Obsidian Sync、真实第三方 AI、移动端实机、Obsidian 1.11.5 最低版本实机与浅/深色/高对比/窄屏/200% 缩放视觉矩阵。
 
 ## 常见问题
 
@@ -178,7 +181,7 @@ npm run package
 
 **旧月记去哪了？** 迁入压缩月片后归档在 `<记录根目录>/legacy/YYYY-MM.md.bak`，内容完整保留，不会自动删除。如旧月记中还有手写正文，请到归档文件查看。
 
-**导出的 Markdown 放哪？** 必须放在仓库外（默认仓库父目录下 `Record My Learning Export`）；放回仓库会让 Obsidian 重新索引 `[[…]]`，弹窗会直接拒绝仓库内路径。
+**导出的 Markdown 放哪？** 写入仓库内 `Record My Learning Export/YYYY-MM.md`（桌面端与移动端一致）；来源引用会转义为 `\[\[…\]\]` 字面文本，因此不会重新建立 Obsidian 链接，导出文件夹会自动排除在记录范围之外。
 
 **以后怎么打开某条记录？** 看回顾时间线即可；点击卡片只会展开/收起长摘要，不会跳转记录文件。需要来源笔记时点卡片上的来源打开按钮。
 

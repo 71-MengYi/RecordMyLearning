@@ -96,7 +96,7 @@ export function normalizeSettings(raw: unknown): LedgerSettings {
   const value = (isRecord ? raw : {}) as Partial<LedgerSettings>;
   // Any existing data.json content (even a single unrelated key) marks an
   // upgraded install: do not show the first-run onboarding again.
-  const legacyInstall = isRecord && Object.keys(raw as object).length > 0;
+  const legacyInstall = isRecord && Object.keys(raw).length > 0;
   const hours = value.autoCommitHours;
   const validHours =
     typeof hours === "number" &&
