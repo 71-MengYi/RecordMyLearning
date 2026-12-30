@@ -1623,19 +1623,22 @@
   border-radius: var(--ncl-rv-radius-md);
   background: var(--ncl-rv-raised);
   box-shadow: var(--ncl-rv-shadow);
-  cursor: pointer;
   transition:
     border-color var(--ncl-rv-transition),
     box-shadow var(--ncl-rv-transition),
     transform var(--ncl-rv-transition);
 }
 
-.ncl-review .ncl-record-card:hover {
+.ncl-review .ncl-record-card--expandable {
+  cursor: pointer;
+}
+
+.ncl-review .ncl-record-card--expandable:hover {
   border-color: var(--ncl-rv-border-strong);
   box-shadow: 0 3px 14px rgba(0, 0, 0, 0.065);
 }
 
-.ncl-review .ncl-record-card:active {
+.ncl-review .ncl-record-card--expandable:active {
   transform: translateY(0.5px);
 }
 
@@ -1668,15 +1671,11 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-align: right;
-  cursor: pointer;
+  cursor: default;
   appearance: none;
   -webkit-appearance: none;
 }
 
-.ncl-review .ncl-record-time:hover {
-  background: var(--ncl-rv-inset);
-  color: var(--ncl-rv-text);
-}
 
 .ncl-review .ncl-record-time .ncl-btn-label {
   overflow: visible;

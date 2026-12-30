@@ -59,6 +59,14 @@ export interface RuntimeState {
   lastAutoCommitAt?: number;
 }
 
+/** Durable retry entry for updating source references inside sync stores. */
+export interface RenamePatch {
+  from: string;
+  to: string;
+  folder: boolean;
+  at: number;
+}
+
 export interface CommitBlockPlan {
   sourcePath: string;
   displayName: string;

@@ -7,20 +7,36 @@ import {
   type MergeSummaryItem,
   type SummaryInput
 } from "./ai";
-import { hashText, normalizeText } from "./hash";
+import { hashBytes, hashText, normalizeText } from "./hash";
 import { LocalStore } from "./local-store";
 import {
-  composeMonthlyNewContent,
-  formatDayKey,
-  planMonthlyInsertion
+  formatDayKey
 } from "./monthly-note";
+import { formatTime } from "./time";
 import {
   displayNameFromPath,
   isExcludedBySettings,
+  isMonthKey,
   normalizeVaultPath,
+  recordStorePathForMonth,
   resolveConflictCopyPath,
   resolvePeriodicPath
 } from "./paths";
+import {
+  buildLegacyRecordStore,
+  parseLegacyMonthlyFileName
+} from "./record-migrate";
+import {
+  appendRecordsToStore,
+  decodeRecordStore,
+  encodeRecordStore,
+  isRecordStoreFilePath,
+  mergeRecordStores,
+  renameSourceReferences,
+  storeContainsCommit,
+  type RecordStoreDocument,
+  type StoredRecord
+} from "./record-store";
 import {
   applyCaptureToPending,
   buildCommitPlan,
@@ -36,10 +52,8 @@ import {
   type RandomFn
 } from "./pending";
 import {
-  composeConflictCopyContent,
   hasCommitLines,
   normalizeEol,
-  renderCommitLines,
   renderMergedRecordLine,
   summaryReasonLabel,
   type MergedRecordSummary
@@ -61,6 +75,7 @@ import type {
   CommitSuccess,
   ConflictKind,
   PendingNote,
+  RenamePatch,
   RuntimeState,
   SummaryRecord,
   TargetRecord
@@ -73,6 +88,11 @@ export interface VaultIO {
   modify(path: string, data: string): Promise<void>;
   /** Appends bytes at the end of an existing file without rewriting it. */
   append(path: string, data: string): Promise<void>;
+  readBytes(path: string): Promise<Uint8Array>;
+  createBytes(path: string, data: Uint8Array): Promise<void>;
+  modifyBytes(path: string, data: Uint8Array): Promise<void>;
+  rename(oldPath: string, newPath: string): Promise<void>;
+  list(path: string): Promise<{ files: string[]; folders: string[] }>;
   createFolder(path: string): Promise<void>;
 }
 
@@ -143,7 +163,7 @@ interface MergeGroupPlan {
 
 export interface WriteOutcomeOk {
   ok: true;
-  finalRaw: string;
+  finalBytes: Uint8Array;
   writePath: string;
   created: boolean;
   alreadyWritten: boolean;
@@ -215,6 +235,7 @@ export class LedgerService {
   private readonly localEditAt = new Map<string, number>();
   private targets: Record<string, TargetRecord> = {};
   private runtime: RuntimeState = {};
+  private renamePatches: RenamePatch[] = [];
   private warnings: string[] = [];
   private lastConflict: CommitConflict | null = null;
 
@@ -240,8 +261,239 @@ export class LedgerService {
     }
     this.targets = loaded.targets;
     this.runtime = loaded.runtime;
+    this.renamePatches = await this.store.loadRenamePatches();
     this.warnings = [...loaded.warnings];
     this.lastConflict = null;
+  }
+
+  /**
+   * Migrates legacy root-level `YYYY-MM.md` record notes into compressed
+   * monthly stores, then archives the original notes with a non-Markdown
+   * suffix so Obsidian stops indexing their wikilinks. Idempotent: existing
+   * stores are union-merged by record id and archived files are never reused.
+   */
+  async migrateLegacyRecords(): Promise<{
+    migratedMonths: number;
+    archivedPaths: string[];
+    errors: string[];
+  }> {
+    return this.mutex.runExclusive(async () => {
+      const migrated: {
+        migratedMonths: number;
+        archivedPaths: string[];
+        errors: string[];
+      } = { migratedMonths: 0, archivedPaths: [], errors: [] };
+      try {
+        await this.applyRenamePatchesLocked();
+        const settings = this.getSettings();
+        const root = normalizeVaultPath(settings.destinationRoot);
+        if (!root) return migrated;
+        let listing: { files: string[]; folders: string[] };
+        try {
+          if (!(await this.vault.exists(root))) return migrated;
+          listing = await this.vault.list(root);
+        } catch {
+          return migrated;
+        }
+        const now = this.now();
+        for (const rawPath of listing.files) {
+          const filePath = normalizeVaultPath(rawPath);
+          const slash = filePath.lastIndexOf("/");
+          if (slash < 0 || filePath.slice(0, slash) !== root) continue;
+          const fileName = filePath.slice(slash + 1);
+          const legacy = parseLegacyMonthlyFileName(fileName);
+          if (!legacy) continue;
+          let raw: string;
+          try {
+            raw = await this.vault.read(filePath);
+          } catch (error) {
+            migrated.errors.push(`读取旧记录「${filePath}」失败：${errorText(error)}`);
+            continue;
+          }
+          const legacyDoc = buildLegacyRecordStore(legacy.month, raw, now);
+          if (!legacyDoc) continue;
+          const storePath = recordStorePathForMonth(root, legacy.month);
+          let existingDoc: RecordStoreDocument | null = null;
+          let existingBytes: Uint8Array | null = null;
+          try {
+            if (await this.vault.exists(storePath)) {
+              existingBytes = await this.vault.readBytes(storePath);
+              existingDoc = decodeRecordStore(existingBytes, legacy.month);
+            }
+          } catch (error) {
+            migrated.errors.push(
+              `读取已有记录月片「${storePath}」失败，未迁移对应的旧笔记：${errorText(error)}`
+            );
+            continue;
+          }
+          let doc: RecordStoreDocument;
+          try {
+            doc = existingDoc
+              ? mergeRecordStores(legacy.month, [existingDoc, legacyDoc], now)
+              : legacyDoc;
+          } catch (error) {
+            migrated.errors.push(`合并旧记录「${filePath}」失败：${errorText(error)}`);
+            continue;
+          }
+          let bytes: Uint8Array;
+          try {
+            bytes = encodeRecordStore(doc);
+          } catch (error) {
+            migrated.errors.push(`编码记录月片「${storePath}」失败：${errorText(error)}`);
+            continue;
+          }
+          try {
+            if (existingDoc) {
+              await this.vault.modifyBytes(storePath, bytes);
+            } else {
+              await this.ensureParentFolders(storePath);
+              await this.vault.createBytes(storePath, bytes);
+            }
+            const verifyBytes = await this.vault.readBytes(storePath);
+            const verifyDoc = decodeRecordStore(verifyBytes, legacy.month);
+            const complete = legacyDoc.records.every((record) =>
+              verifyDoc.records.some(
+                (stored) =>
+                  stored.markerId === record.markerId &&
+                  stored.markerIndex === record.markerIndex
+              )
+            );
+            if (!complete) throw new Error("回读校验缺少迁移记录");
+            this.targets[storePath] = {
+              lastHash: hashBytes(verifyBytes),
+              lastCommitAt: now,
+              lastCommitId: "legacy-migration"
+            };
+            await this.saveTargetsSafe();
+          } catch (error) {
+            migrated.errors.push(`写入记录月片「${storePath}」失败：${errorText(error)}`);
+            continue;
+          }
+          const archivePath = await this.availableArchivePath(root, legacy.month);
+          try {
+            await this.ensureParentFolders(archivePath);
+            await this.vault.rename(filePath, archivePath);
+            migrated.migratedMonths += 1;
+            migrated.archivedPaths.push(archivePath);
+          } catch (error) {
+            migrated.errors.push(
+              `记录已迁移到「${storePath}」，但归档旧笔记「${filePath}」失败：${errorText(error)}`
+            );
+          }
+        }
+      } catch (error) {
+        migrated.errors.push(`迁移旧记录时发生错误：${errorText(error)}`);
+      }
+      return migrated;
+    });
+  }
+
+  private async availableArchivePath(root: string, month: string): Promise<string> {
+    const base = `${root}/legacy/${month}.md.bak`;
+    if (!(await this.vault.exists(base))) return base;
+    let counter = 2;
+    while (await this.vault.exists(`${root}/legacy/${month}.md.bak-${counter}`)) {
+      counter += 1;
+    }
+    return `${root}/legacy/${month}.md.bak-${counter}`;
+  }
+
+  private async saveRenamePatchesSafe(): Promise<void> {
+    try {
+      await this.store.saveRenamePatches(this.renamePatches);
+    } catch (error) {
+      this.warn(`无法保存重命名待修复记录：${errorText(error)}`);
+    }
+  }
+
+  private async enqueueRenamePatch(patch: RenamePatch): Promise<void> {
+    const existingIndex = this.renamePatches.findIndex(
+      (item) => item.from === patch.from && item.to === patch.to && item.folder === patch.folder
+    );
+    if (existingIndex < 0) this.renamePatches.push(patch);
+    await this.saveRenamePatchesSafe();
+    await this.applyRenamePatchesLocked();
+  }
+
+  private async applyRenamePatchLocked(patch: RenamePatch): Promise<boolean> {
+    const settings = this.getSettings();
+    const root = normalizeVaultPath(settings.destinationRoot);
+    if (!root) return true;
+    try {
+      if (!(await this.vault.exists(root))) return true;
+      const listing = await this.vault.list(root);
+      for (const rawPath of listing.files) {
+        const filePath = normalizeVaultPath(rawPath);
+        const slash = filePath.lastIndexOf("/");
+        if (slash < 0 || filePath.slice(0, slash) !== root) continue;
+        if (!isRecordStoreFilePath(filePath, root)) continue;
+        const fileName = filePath.slice(slash + 1);
+        if (fileName.includes(".冲突副本-") || fileName.includes(".sync-conflict-")) continue;
+        const storeBase = fileName.endsWith(".ncl.json.gz")
+          ? fileName.slice(0, -".ncl.json.gz".length)
+          : "";
+        if (!isMonthKey(storeBase)) continue;
+        const bytes = await this.vault.readBytes(filePath);
+        const doc = decodeRecordStore(bytes, storeBase);
+        const renamed = renameSourceReferences(
+          doc,
+          patch.from,
+          patch.to,
+          patch.folder
+        );
+        if (!renamed.changed) continue;
+        const nextBytes = encodeRecordStore({
+          ...renamed.doc,
+          updatedAt: Math.max(renamed.doc.updatedAt, patch.at)
+        });
+        await this.vault.modifyBytes(filePath, nextBytes);
+        const verifyBytes = await this.vault.readBytes(filePath);
+        const verifyDoc = decodeRecordStore(verifyBytes, storeBase);
+        const follows = verifyDoc.records.every((record) => {
+          if (patch.folder) {
+            const from = normalizeVaultPath(patch.from);
+            const to = normalizeVaultPath(patch.to);
+            const source = normalizeVaultPath(record.sourcePath);
+            return !(source === from || source.startsWith(`${from}/`)) ||
+              source === to ||
+              source.startsWith(`${to}/`);
+          }
+          const from = normalizeVaultPath(patch.from);
+          const source = normalizeVaultPath(record.sourcePath);
+          return source !== from && source !== from.replace(/\.md$/i, "");
+        });
+        if (!follows) throw new Error(`月片「${filePath}」回读后仍残留旧来源路径`);
+        this.targets[filePath] = {
+          lastHash: hashBytes(verifyBytes),
+          lastCommitAt: patch.at,
+          ...(this.targets[filePath]?.lastCommitId
+            ? { lastCommitId: this.targets[filePath]?.lastCommitId }
+            : {})
+        };
+        await this.saveTargetsSafe();
+      }
+      return true;
+    } catch (error) {
+      this.warn(`更新记录中的来源路径失败（已保留重试）：${errorText(error)}`);
+      return false;
+    }
+  }
+
+  private async applyRenamePatchesLocked(): Promise<void> {
+    if (this.renamePatches.length === 0) return;
+    const remaining: RenamePatch[] = [];
+    for (const patch of this.renamePatches) {
+      const ok = await this.applyRenamePatchLocked(patch);
+      if (!ok) remaining.push(patch);
+    }
+    this.renamePatches = remaining;
+    await this.saveRenamePatchesSafe();
+  }
+
+  async flushRenamePatches(): Promise<void> {
+    await this.mutex.runExclusive(async () => {
+      await this.applyRenamePatchesLocked();
+    });
   }
 
   getWarnings(): string[] {
@@ -415,6 +667,12 @@ export class LedgerService {
         delete this.targets[from];
         await this.saveTargetsSafe();
       }
+      await this.enqueueRenamePatch({
+        from,
+        to,
+        folder: false,
+        at: this.now()
+      });
       this.notifyChanged();
     });
   }
@@ -672,6 +930,7 @@ export class LedgerService {
     const filter = options.paths
       ? new Set(options.paths.map((path) => normalizeVaultPath(path)))
       : undefined;
+    await this.applyRenamePatchesLocked();
 
     await this.finalizeCapturesLocked({
       at,
@@ -757,8 +1016,8 @@ export class LedgerService {
 
     const summaryCounts = await this.attachSummaries(plan, settings, at);
     const style = styleOptionsFromSettings(settings);
-    const lines = renderCommitLines({ plan, style });
-    const outcome = await this.writeTargetLocked(plan, lines, resolution);
+    const records = this.buildStoredRecords(plan, style);
+    const outcome = await this.writeTargetLocked(plan, records, resolution);
     if (!outcome.ok) {
       this.lastConflict = outcome.conflict;
       this.notifyChanged();
@@ -772,18 +1031,18 @@ export class LedgerService {
     }
 
     if (resolution === "copy") {
-      let originalRaw: string | null = null;
+      let originalBytes: Uint8Array | null = null;
       try {
-        originalRaw = (await this.vault.exists(targetPath))
-          ? await this.vault.read(targetPath)
+        originalBytes = (await this.vault.exists(targetPath))
+          ? await this.vault.readBytes(targetPath)
           : null;
       } catch {
-        originalRaw = null;
+        originalBytes = null;
       }
-      if (originalRaw !== null) {
+      if (originalBytes !== null) {
         const previous = this.targets[targetPath];
         this.targets[targetPath] = {
-          lastHash: hashText(originalRaw),
+          lastHash: hashBytes(originalBytes),
           lastCommitAt: at,
           ...(previous?.lastCommitId ? { lastCommitId: previous.lastCommitId } : {})
         };
@@ -792,7 +1051,7 @@ export class LedgerService {
       }
     } else {
       this.targets[targetPath] = {
-        lastHash: hashText(outcome.finalRaw),
+        lastHash: hashBytes(outcome.finalBytes),
         lastCommitAt: at,
         lastCommitId: plan.commitId
       };
@@ -927,20 +1186,73 @@ export class LedgerService {
   private conflictCopyPath(targetPath: string, at: number, counter: number): string {
     const base = resolveConflictCopyPath(targetPath, at);
     if (counter <= 1) return base;
+    if (base.toLowerCase().endsWith(".ncl.json.gz")) {
+      return `${base.slice(0, -".ncl.json.gz".length)}-${counter}.ncl.json.gz`;
+    }
     return base.replace(/\.md$/i, `-${counter}.md`);
+  }
+
+  private buildStoredRecords(
+    plan: CommitPlan,
+    style: ReturnType<typeof styleOptionsFromSettings>
+  ): StoredRecord[] {
+    const records: StoredRecord[] = [];
+    const time = formatTime(plan.createdAt, "HH:mm");
+    const dayKey = formatDayKey(plan.createdAt);
+    let index = 0;
+    for (const note of plan.notes) {
+      for (const block of note.blocks) {
+        const record: StoredRecord = {
+          id: `${plan.commitId}:${index}`,
+          markerId: plan.commitId,
+          markerIndex: index,
+          createdAt: plan.createdAt,
+          dayKey,
+          sourcePath: block.sourcePath,
+          sourceName: block.displayName,
+          timeStart: time,
+          timeEnd: time,
+          merged: false,
+          deleted: block.deleted,
+          sealedMode: block.segment.sealed ? "all" : "none",
+          style: {
+            showWordCount: style.showWordCount,
+            showRatioBar: style.showRatioBar
+          }
+        };
+        record.stats = { ...block.stats };
+        if (block.summary) {
+          if (block.summary.source === "ai") {
+            record.summary = { source: "ai", text: block.summary.text };
+          } else {
+            record.summary = {
+              source: "local",
+              text: block.summary.text,
+              label: `本地回退（${summaryReasonLabel(block.summary.reason)}）`
+            };
+          }
+        }
+        records.push(record);
+        index += 1;
+      }
+    }
+    return records;
   }
 
   private async writeTargetLocked(
     plan: CommitPlan,
-    lines: readonly string[],
+    records: readonly StoredRecord[],
     resolution: "normal" | "merge" | "copy"
   ): Promise<WriteOutcome> {
     const targetPath = plan.targetPath;
     const targetState = this.targets[targetPath];
-    const lineCount = lines.length;
+    const month = formatTime(plan.createdAt, "YYYY-MM");
+    const markerIndexes = records.map((record) => record.markerIndex);
+    const at = plan.createdAt;
     let writePath = targetPath;
     let existing = false;
-    let existingRaw = "";
+    let existingBytes: Uint8Array | null = null;
+    let existingDoc: RecordStoreDocument | null = null;
 
     if (resolution === "copy") {
       // Naming the copy from the earliest pending step keeps the path stable
@@ -952,25 +1264,43 @@ export class LedgerService {
       let counter = 1;
       writePath = this.conflictCopyPath(targetPath, copyStamp, counter);
       while (await this.vault.exists(writePath)) {
-        const raw = await this.vault.read(writePath);
-        if (hasCommitLines(raw, plan.commitId, lineCount)) {
-          return {
-            ok: true,
-            finalRaw: raw,
-            writePath,
-            created: false,
-            alreadyWritten: true
-          };
+        try {
+          const raw = await this.vault.readBytes(writePath);
+          const doc = decodeRecordStore(raw, month);
+          if (storeContainsCommit(doc, plan.commitId, markerIndexes)) {
+            return {
+              ok: true,
+              finalBytes: raw,
+              writePath,
+              created: false,
+              alreadyWritten: true
+            };
+          }
+        } catch {
+          // Occupied or unreadable copies are never overwritten; try a new name.
         }
         counter += 1;
         writePath = this.conflictCopyPath(targetPath, copyStamp, counter);
       }
       existing = false;
-      existingRaw = "";
+      existingBytes = null;
     } else {
       try {
         existing = await this.vault.exists(targetPath);
-        if (existing) existingRaw = await this.vault.read(targetPath);
+        if (existing) {
+          existingBytes = await this.vault.readBytes(targetPath);
+          try {
+            existingDoc = decodeRecordStore(existingBytes, month);
+          } catch (error) {
+            return this.conflict(
+              "target-unstable",
+              `记录月片「${targetPath}」无法解析（可能损坏或正在同步）：${errorText(error)}。本次未写入，待记录 diff 已保留。`,
+              targetPath,
+              plan,
+              hashBytes(existingBytes)
+            );
+          }
+        }
       } catch (error) {
         let stillThere = false;
         try {
@@ -981,16 +1311,16 @@ export class LedgerService {
         return this.conflict(
           stillThere ? "target-unstable" : "target-missing",
           stillThere
-            ? `读取周期记录笔记「${targetPath}」失败（可能正在同步）：${errorText(error)}。本次未写入，待记录 diff 已保留，请稍后重试。`
-            : `周期记录笔记「${targetPath}」在读取时消失或被移动，本次未写入，待记录 diff 已保留。`,
+            ? `读取记录月片「${targetPath}」失败（可能正在同步）：${errorText(error)}。本次未写入，待记录 diff 已保留，请稍后重试。`
+            : `记录月片「${targetPath}」在读取时消失或被移动，本次未写入，待记录 diff 已保留。`,
           targetPath,
           plan
         );
       }
-      if (existing && hasCommitLines(existingRaw, plan.commitId, lineCount)) {
+      if (existingDoc && storeContainsCommit(existingDoc, plan.commitId, markerIndexes)) {
         return {
           ok: true,
-          finalRaw: existingRaw,
+          finalBytes: existingBytes as Uint8Array,
           writePath: targetPath,
           created: false,
           alreadyWritten: true
@@ -999,14 +1329,14 @@ export class LedgerService {
       if (!existing && resolution === "normal" && targetState?.lastHash) {
         return this.conflict(
           "target-missing",
-          `周期记录笔记「${targetPath}」在上次记录后消失或被移动，本次未写入，待记录 diff 已保留。`,
+          `记录月片「${targetPath}」在上次记录后消失或被移动，本次未写入，待记录 diff 已保留。`,
           targetPath,
           plan
         );
       }
       if (existing) {
-        const originalRaw = existingRaw;
-        const currentHash = hashText(originalRaw);
+        const originalBytes = existingBytes as Uint8Array;
+        const currentHash = hashBytes(originalBytes);
         if (
           resolution === "normal" &&
           targetState?.lastHash &&
@@ -1014,120 +1344,140 @@ export class LedgerService {
         ) {
           return this.conflict(
             "target-drift",
-            `周期记录笔记「${targetPath}」在两次记录之间被外部修改，为保留双方的修改记录，本次未写入，待记录 diff 已保留。`,
+            `记录月片「${targetPath}」在两次记录之间被外部修改，为保留双方的修改记录，本次未写入，待记录 diff 已保留。`,
             targetPath,
             plan,
             currentHash
           );
         }
         if (this.stabilityDelayMs > 0) await sleep(this.stabilityDelayMs);
-        let againRaw: string | null = null;
+        let againBytes: Uint8Array | null = null;
         try {
           const stillExists = await this.vault.exists(targetPath);
-          if (stillExists) againRaw = await this.vault.read(targetPath);
+          if (stillExists) againBytes = await this.vault.readBytes(targetPath);
         } catch {
-          againRaw = null;
+          againBytes = null;
         }
-        if (againRaw === null) {
+        if (againBytes === null) {
           return this.conflict(
             "target-missing",
-            `周期记录笔记「${targetPath}」在写入前消失或被移动，本次未写入，待记录 diff 已保留。`,
+            `记录月片「${targetPath}」在写入前消失或被移动，本次未写入，待记录 diff 已保留。`,
             targetPath,
             plan
           );
         }
-        if (againRaw !== originalRaw) {
-          if (hasCommitLines(againRaw, plan.commitId, lineCount)) {
-            return {
-              ok: true,
-              finalRaw: againRaw,
-              writePath: targetPath,
-              created: false,
-              alreadyWritten: true
-            };
+        if (hashBytes(againBytes) !== currentHash) {
+          try {
+            const againDoc = decodeRecordStore(againBytes, month);
+            if (storeContainsCommit(againDoc, plan.commitId, markerIndexes)) {
+              return {
+                ok: true,
+                finalBytes: againBytes,
+                writePath: targetPath,
+                created: false,
+                alreadyWritten: true
+              };
+            }
+          } catch {
+            // Fall through to target-unstable.
           }
           return this.conflict(
             "target-unstable",
-            `周期记录笔记「${targetPath}」在读取后立刻发生变化（可能正在同步），本次未写入，待记录 diff 已保留，请稍后重试。`,
+            `记录月片「${targetPath}」在读取后立刻发生变化（可能正在同步），本次未写入，待记录 diff 已保留，请稍后重试。`,
             targetPath,
             plan,
-            hashText(againRaw)
+            hashBytes(againBytes)
           );
         }
-        existingRaw = againRaw;
+        existingBytes = againBytes;
+        if (!existingDoc) {
+          try {
+            existingDoc = decodeRecordStore(againBytes, month);
+          } catch {
+            existingDoc = null;
+          }
+        }
       }
     }
 
-    const dayKey = formatDayKey(plan.createdAt);
-    let createContent: string | null = null;
-    let appendPayload: string | null = null;
-    let modifyContent: string | null = null;
-    if (resolution === "copy") {
-      createContent = composeConflictCopyContent(targetPath, plan.createdAt, lines, dayKey);
-    } else if (existing) {
-      // Normal monthly-note updates stay append-only: same-day records and a
-      // new day block are appended at EOF. Only when a later day heading
-      // already follows today's heading must we insert inside that block with
-      // a byte-preserving full-file modify.
-      const writePlan = planMonthlyInsertion(existingRaw, dayKey, lines);
-      if (writePlan.kind === "append") {
-        appendPayload = writePlan.payload;
-      } else {
-        modifyContent = writePlan.content;
-      }
-    } else {
-      createContent = composeMonthlyNewContent(dayKey, lines);
-    }
-
-    const isCreateAttempt = !(
-      existing &&
-      (appendPayload !== null || modifyContent !== null)
-    );
+    let nextDoc: RecordStoreDocument;
     try {
-      if (existing && appendPayload !== null) {
-        await this.vault.append(writePath, appendPayload);
-      } else if (existing && modifyContent !== null) {
-        await this.vault.modify(writePath, modifyContent);
+      if (resolution === "copy") {
+        nextDoc = appendRecordsToStore(null, month, records, at);
+      } else if (existingDoc) {
+        nextDoc = appendRecordsToStore(existingDoc, month, records, at);
+      } else {
+        nextDoc = appendRecordsToStore(null, month, records, at);
+      }
+    } catch (error) {
+      return this.conflict(
+        "write-failed",
+        `生成记录月片「${writePath}」失败：${errorText(error)}。待记录 diff 已保留。`,
+        targetPath,
+        plan
+      );
+    }
+    let nextBytes: Uint8Array;
+    try {
+      nextBytes = encodeRecordStore(nextDoc);
+    } catch (error) {
+      return this.conflict(
+        "write-failed",
+        `编码记录月片「${writePath}」失败：${errorText(error)}。待记录 diff 已保留。`,
+        targetPath,
+        plan
+      );
+    }
+    const isCreateAttempt = !existing;
+    try {
+      if (existing) {
+        await this.vault.modifyBytes(writePath, nextBytes);
       } else {
         await this.ensureParentFolders(writePath);
         if (await this.vault.exists(writePath)) {
-          let currentRaw: string | null = null;
+          let currentBytes: Uint8Array | null = null;
           try {
-            currentRaw = await this.vault.read(writePath);
+            currentBytes = await this.vault.readBytes(writePath);
+            const currentDoc = decodeRecordStore(currentBytes, month);
+            if (storeContainsCommit(currentDoc, plan.commitId, markerIndexes)) {
+              return {
+                ok: true,
+                finalBytes: currentBytes,
+                writePath,
+                created: false,
+                alreadyWritten: true
+              };
+            }
           } catch {
-            currentRaw = null;
-          }
-          if (currentRaw !== null && hasCommitLines(currentRaw, plan.commitId, lineCount)) {
-            return {
-              ok: true,
-              finalRaw: currentRaw,
-              writePath,
-              created: false,
-              alreadyWritten: true
-            };
+            currentBytes = null;
           }
           return this.conflict(
             "target-unstable",
             `目标「${writePath}」在写入前已被外部创建（可能由其他设备或同步产生），本次未覆盖，待记录 diff 已保留，请稍后重试。`,
             targetPath,
             plan,
-            currentRaw !== null ? hashText(currentRaw) : undefined
+            currentBytes !== null ? hashBytes(currentBytes) : undefined
           );
         }
-        await this.vault.create(writePath, createContent ?? "");
+        await this.vault.createBytes(writePath, nextBytes);
       }
     } catch (error) {
       try {
         if (await this.vault.exists(writePath)) {
-          const currentRaw = await this.vault.read(writePath);
-          if (hasCommitLines(currentRaw, plan.commitId, lineCount)) {
-            return {
-              ok: true,
-              finalRaw: currentRaw,
-              writePath,
-              created: false,
-              alreadyWritten: true
-            };
+          const currentBytes = await this.vault.readBytes(writePath);
+          try {
+            const currentDoc = decodeRecordStore(currentBytes, month);
+            if (storeContainsCommit(currentDoc, plan.commitId, markerIndexes)) {
+              return {
+                ok: true,
+                finalBytes: currentBytes,
+                writePath,
+                created: false,
+                alreadyWritten: true
+              };
+            }
+          } catch {
+            // Non-store content at the target is reported below without overwriting.
           }
           if (isCreateAttempt) {
             return this.conflict(
@@ -1135,7 +1485,7 @@ export class LedgerService {
               `目标「${writePath}」在创建时已存在（可能由其他设备或同步产生），本次未覆盖，待记录 diff 已保留，请稍后重试。`,
               targetPath,
               plan,
-              hashText(currentRaw)
+              hashBytes(currentBytes)
             );
           }
         }
@@ -1144,7 +1494,7 @@ export class LedgerService {
       }
       return this.conflict(
         "write-failed",
-        `写入目标笔记「${writePath}」失败：${errorText(error)}。待记录 diff 已保留。`,
+        `写入记录月片「${writePath}」失败：${errorText(error)}。待记录 diff 已保留。`,
         targetPath,
         plan
       );
@@ -1160,34 +1510,45 @@ export class LedgerService {
     if (!postExists) {
       return this.conflict(
         "verify-failed",
-        `写入后无法再读到目标笔记「${writePath}」，可能被同步覆盖；待记录 diff 已保留。`,
+        `写入后无法再读到记录月片「${writePath}」，可能被同步覆盖；待记录 diff 已保留。`,
         targetPath,
         plan
       );
     }
-    let postRaw: string;
+    let postBytes: Uint8Array;
     try {
-      postRaw = await this.vault.read(writePath);
+      postBytes = await this.vault.readBytes(writePath);
     } catch (error) {
       return this.conflict(
         "verify-failed",
-        `回读目标笔记「${writePath}」失败：${errorText(error)}。待记录 diff 已保留。`,
+        `回读记录月片「${writePath}」失败：${errorText(error)}。待记录 diff 已保留。`,
         targetPath,
         plan
       );
     }
-    if (!hasStandaloneCommitLines(postRaw, plan.commitId, lineCount)) {
+    try {
+      const postDoc = decodeRecordStore(postBytes, month);
+      if (!storeContainsCommit(postDoc, plan.commitId, markerIndexes)) {
+        return this.conflict(
+          "verify-failed",
+          `写入后回读校验失败：记录月片「${writePath}」中未找到本次记录的完整标记，可能被同步覆盖或同时改写；待记录 diff 已保留。`,
+          targetPath,
+          plan,
+          hashBytes(postBytes)
+        );
+      }
+    } catch (error) {
       return this.conflict(
         "verify-failed",
-        `写入后回读校验失败：目标笔记「${writePath}」中未找到本次记录行的完整标记，可能被同步覆盖或同时改写；待记录 diff 已保留。`,
+        `写入后回读校验失败：记录月片「${writePath}」无法解析（${errorText(error)}）；待记录 diff 已保留。`,
         targetPath,
         plan,
-        hashText(postRaw)
+        hashBytes(postBytes)
       );
     }
     return {
       ok: true,
-      finalRaw: postRaw,
+      finalBytes: postBytes,
       writePath,
       created: !existing,
       alreadyWritten: false
@@ -1592,6 +1953,12 @@ export class LedgerService {
         targetsChanged = true;
       }
       if (targetsChanged) await this.saveTargetsSafe();
+      await this.enqueueRenamePatch({
+        from,
+        to,
+        folder: true,
+        at: this.now()
+      });
       if (changed || targetsChanged) this.notifyChanged();
     });
   }
@@ -1707,24 +2074,6 @@ export class LedgerService {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * Read-back verification stronger than `hasCommitLines`: every commit marker
- * must still live on its own record line (starting with "- "), so a sync merge
- * that concatenated our record onto foreign text is treated as uncertain and
- * keeps pending for a retry instead of silently clearing it.
- */
-function hasStandaloneCommitLines(raw: string, commitId: string, lineCount: number): boolean {
-  if (!commitId || lineCount <= 0) return false;
-  const lines = normalizeEol(raw).split("\n");
-  for (let index = 0; index < lineCount; index += 1) {
-    const marker = `%% ncl:${commitId}:${index} %%`;
-    if (!lines.some((line) => line.startsWith("- ") && line.trimEnd().endsWith(marker))) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function isConflictCopyPath(path: string): boolean {

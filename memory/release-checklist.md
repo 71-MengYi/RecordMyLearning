@@ -6,6 +6,13 @@ updated: 2026-12-30
 source: 2026-12-25 v1.4.0 发布流程（manifest.json、scripts/package.mjs、scripts/normalize-eol.mjs、CHANGELOG.md）+ 2026-12-28 记录范围选择器 + 2026-12-30 v1.5.0 发布（悬浮提示修正 + 回顾 Ribbon 入口）
 ---
 
+## v2.0.0 发布记录（2026-12-30，当前实现，未提交/未发布）
+- 版本：**v2.0.0**（`manifest.json`/`package.json`/`package-lock.json` 根版本/`versions.json` 新增 `"2.0.0": "1.6.0"`/esbuild banner 全部同步）；`minAppVersion` 1.6.0。
+- 内容：按月 gzip 压缩 JSON 同步月片 `YYYY-MM.ncl.json.gz`（`record-store.ts`、`record-migrate.ts`、`record-export.ts`）、旧月记迁移归档与缓存清理、重命名跟随、回顾直接读月片、卡片长摘要点击展开/短摘要无动作、Markdown 导出弹窗（仓库外强制校验）、面板/设置/冲突弹窗文案与入口。
+- 验证：`tsc --noEmit` 0 错误；**18 个测试文件、313 个用例通过**（`vitest run --pool=threads`）；真实 Obsidian 1.15.0 隔离测试覆盖迁移、回顾、卡片点击、导出弹窗（独立 about:blank 窗口）、仓库内目录拒绝、仓库外导出、重启后归档路径 resolvedLinks 无目标；测试后关闭实例并清理 `.tmp/obsidian-smoke`。
+- 关键坑：Obsidian 渲染进程不支持动态 `import("node:path")`，桌面文件操作必须 `window.require("path"/"fs/promises"/"os")`；Obsidian 1.15 的 Modal/Settings 在独立 about:blank 窗口，CDP 需按新 page target 查询；旧 `metadataCache.resolvedLinks` 需迁移后 `deletePath`/重启才彻底清空。真实双端 Sync 仍未验收（D5 未关闭）。
+- 产物：`dist/main.js` **351,750 字节**（v2.0.0 banner，normalize-eol 后 UTF-8 无 BOM + CRLF）；`release/record-my-learning-2.0.0.zip` **12 个条目、367,234 字节**，SHA-256 `db9533eb071bfd7407b098f557303e4ad48a6f3461f207c4c691fb1cfed9f707`，`SHA256SUMS.txt` 四项重算匹配，zip 内 manifest version 2.0.0。本轮未执行 git commit/push/GitHub Release。
+
 ## v1.5.0 发布记录（2026-12-30，当前版本）
 - 版本：**v1.5.0**（`manifest.json`/`package.json`/`package-lock.json` 根版本/`versions.json` 新增 `"1.5.0": "1.6.0"`/esbuild banner 全部同步）。
 - 内容：记录范围选择器（设置字段 12 个）+ Obsidian 1.16.2 弹窗兼容修复 + 回顾视图悬浮提示修正 + **左侧 Ribbon 日历图标直接打开回顾视图**（命令仍 7 个）。

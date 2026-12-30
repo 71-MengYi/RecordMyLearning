@@ -1,6 +1,8 @@
 import { OpenAiCompatibleSummarizer, type AiSummaryClient, type AiSummaryResult, type MergeSummaryInput, type SummaryInput, type SummarySettings, type HttpRequester, type HttpRequest, type HttpResponse } from "../src/core/ai";
 import { LedgerService } from "../src/core/ledger";
 import { LocalStore, type AdapterLike } from "../src/core/local-store";
+import { decodeRecordStore } from "../src/core/record-store";
+import { renderStoredMonthMarkdown } from "../src/core/record-export";
 import { DEFAULT_SETTINGS, type LedgerSettings } from "../src/settings-model";
 
 export const LOCAL_BASE = ".obsidian/plugins/record-my-learning/local";
@@ -19,6 +21,7 @@ function parentDirs(path: string): string[] {
 
 export class MemoryFileSystem {
   readonly files = new Map<string, string>();
+  readonly bytesFiles = new Map<string, Uint8Array>();
   readonly dirs = new Set<string>();
   failNextModify: Error | null = null;
   failNextCreate: Error | null = null;
@@ -26,6 +29,8 @@ export class MemoryFileSystem {
   readonly appendCalls: Array<{ path: string; data: string }> = [];
   readonly createCalls: Array<{ path: string; data: string }> = [];
   readonly modifyCalls: Array<{ path: string; data: string }> = [];
+  readonly modifyBytesCalls: Array<{ path: string; data: Uint8Array }> = [];
+  readonly createBytesCalls: Array<{ path: string; data: Uint8Array }> = [];
   onBeforeModify: ((path: string) => void) | null = null;
   onAfterModify: ((path: string) => void) | null = null;
   onBeforeCreate: ((path: string) => void) | null = null;
@@ -38,12 +43,25 @@ export class MemoryFileSystem {
   }
 
   exists(path: string): boolean {
-    return this.files.has(path) || this.dirs.has(path);
+    return this.files.has(path) || this.bytesFiles.has(path) || this.dirs.has(path);
   }
 
   read(path: string): string {
     const content = this.files.get(path);
-    if (content === undefined) throw new Error(`ENOENT: ${path}`);
+    if (content === undefined) {
+      // Test-only compatibility view: expose the legacy Markdown rendering of
+      // compressed monthly stores when a test reads the former YYYY-MM.md path.
+      const match = /^(.*\/)?(\d{4}-\d{2})\.md$/.exec(path);
+      if (match) {
+        const storePath = path.replace(/\.md$/, ".ncl.json.gz");
+        const bytes = this.bytesFiles.get(storePath);
+        if (bytes) {
+          const doc = decodeRecordStore(bytes, match[2] as string);
+          return renderStoredMonthMarkdown(match[2] as string, doc.records);
+        }
+      }
+      throw new Error(`ENOENT: ${path}`);
+    }
     return content;
   }
 
@@ -54,6 +72,18 @@ export class MemoryFileSystem {
 
   deleteRaw(path: string): void {
     this.files.delete(path);
+    this.bytesFiles.delete(path);
+  }
+
+  readBytes(path: string): Uint8Array {
+    const content = this.bytesFiles.get(path);
+    if (content === undefined) throw new Error(`ENOENT: ${path}`);
+    return content.slice();
+  }
+
+  writeBytes(path: string, content: Uint8Array): void {
+    this.bytesFiles.set(path, content.slice());
+    this.ensureParents(path);
   }
 
   mkdirp(path: string): void {
@@ -72,7 +102,9 @@ export class MemoryFileSystem {
         this.failNextRemove = null;
         throw error;
       }
-      if (!this.files.delete(path)) throw new Error(`ENOENT: ${path}`);
+      if (!this.files.delete(path) && !this.bytesFiles.delete(path)) {
+        throw new Error(`ENOENT: ${path}`);
+      }
     },
     mkdir: async (path) => {
       this.mkdirp(path);
@@ -81,6 +113,9 @@ export class MemoryFileSystem {
       if (this.files.has(oldPath)) {
         this.files.set(newPath, this.read(oldPath));
         this.files.delete(oldPath);
+      } else if (this.bytesFiles.has(oldPath)) {
+        this.bytesFiles.set(newPath, this.readBytes(oldPath));
+        this.bytesFiles.delete(oldPath);
       } else if (this.dirs.has(oldPath)) {
         this.dirs.delete(oldPath);
         this.dirs.add(newPath);
@@ -93,6 +128,13 @@ export class MemoryFileSystem {
       const files: string[] = [];
       const folders = new Set<string>();
       for (const file of this.files.keys()) {
+        if (!file.startsWith(prefix)) continue;
+        const remainder = file.slice(prefix.length);
+        const slash = remainder.indexOf("/");
+        if (slash === -1) files.push(file);
+        else folders.add(`${prefix}${remainder.slice(0, slash)}`);
+      }
+      for (const file of this.bytesFiles.keys()) {
         if (!file.startsWith(prefix)) continue;
         const remainder = file.slice(prefix.length);
         const slash = remainder.indexOf("/");
@@ -150,6 +192,47 @@ export class MemoryFileSystem {
       this.appendCalls.push({ path, data });
       this.onAfterModify?.(path);
     },
+    readBytes: async (path: string) => {
+      this.onBeforeRead?.(path);
+      return this.readBytes(path);
+    },
+    createBytes: async (path: string, data: Uint8Array) => {
+      this.onBeforeCreate?.(path);
+      if (this.failNextCreate) {
+        const error = this.failNextCreate;
+        this.failNextCreate = null;
+        throw error;
+      }
+      if (this.exists(path)) throw new Error("File already exists.");
+      this.writeBytes(path, data);
+      this.createBytesCalls.push({ path, data: data.slice() });
+      this.onAfterCreate?.(path);
+    },
+    modifyBytes: async (path: string, data: Uint8Array) => {
+      this.onBeforeModify?.(path);
+      if (this.failNextModify) {
+        const error = this.failNextModify;
+        this.failNextModify = null;
+        throw error;
+      }
+      if (!this.bytesFiles.has(path)) throw new Error(`ENOENT: ${path}`);
+      this.bytesFiles.set(path, data.slice());
+      this.modifyBytesCalls.push({ path, data: data.slice() });
+      this.onAfterModify?.(path);
+    },
+    rename: async (oldPath: string, newPath: string) => {
+      if (this.files.has(oldPath)) {
+        this.files.set(newPath, this.read(oldPath));
+        this.files.delete(oldPath);
+      } else if (this.bytesFiles.has(oldPath)) {
+        this.bytesFiles.set(newPath, this.readBytes(oldPath));
+        this.bytesFiles.delete(oldPath);
+      } else {
+        throw new Error(`ENOENT: ${oldPath}`);
+      }
+      this.ensureParents(newPath);
+    },
+    list: async (path: string) => this.adapter.list(path),
     createFolder: async (path: string) => {
       if (this.dirs.has(path)) throw new Error("Folder already exists.");
       this.mkdirp(path);

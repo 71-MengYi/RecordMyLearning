@@ -12,11 +12,6 @@ export interface ConflictModalInfo {
 export interface ConflictModalHost {
   getConflictInfo(): ConflictModalInfo | null;
   resolveConflict(mode: "merge" | "copy"): Promise<CommitResult>;
-  /**
-   * Optional hook for "打开目标笔记". When omitted, the modal opens the note
-   * directly through `app.workspace` (current tab, or a new tab on Ctrl/Cmd).
-   */
-  openPath?(path: string, newLeaf?: boolean): Promise<void> | void;
 }
 
 interface ConflictCopy {
@@ -47,7 +42,6 @@ interface ConflictView {
   mergeTitleEl: HTMLSpanElement;
   copyCard: HTMLButtonElement;
   copyTitleEl: HTMLSpanElement;
-  openTargetBtn: HTMLButtonElement;
   laterBtn: HTMLButtonElement;
   feedbackEl: HTMLElement;
   statusEl: HTMLElement;
@@ -127,42 +121,42 @@ function describeConflict(conflict: CommitConflict): ConflictCopy {
   switch (conflict.kind) {
     case "target-drift":
       return {
-        title: "记录笔记有了新改动",
+        title: "记录月片有新改动",
         reason:
-          "周期记录笔记在两次记录之间有了新内容，可能来自其他设备或手动编辑。为避免覆盖它，本次还没有写入。",
+          "记录月片在两次记录之间有了新内容，可能来自其他设备或手动编辑。为避免覆盖它，本次还没有写入。",
         detail: raw || null
       };
     case "target-missing":
       return {
-        title: "记录笔记暂时找不到",
+        title: "记录月片暂时找不到",
         reason:
-          "上次记录时的周期记录笔记现在找不到了，可能被移动、重命名或删除。本次还没有写入，本地待记录仍然保留。",
+          "上次记录时的记录月片现在找不到了，可能被移动、重命名或删除。本次还没有写入，本地待记录仍然保留。",
         detail: raw || null
       };
     case "target-unstable":
       return {
-        title: "记录笔记暂时无法写入",
-        reason: "周期记录笔记在读取后立刻又发生了变化，可能正在同步。稍后重试即可，本次还没有写入。",
+        title: "记录月片暂时无法写入",
+        reason: "记录月片在读取后立刻又发生了变化，可能正在同步。稍后重试即可，本次还没有写入。",
         detail: raw || null
       };
     case "verify-failed":
       return {
-        title: "记录笔记暂时无法确认写入",
+        title: "记录月片暂时无法确认写入",
         reason:
           "写入后重新读取时，没有找到本次完整的记录内容，可能被同步覆盖或同时改写。本地待记录仍然保留，可以重试或另存为副本。",
         detail: raw || null
       };
     case "write-failed":
       return {
-        title: "记录笔记暂时无法写入",
+        title: "记录月片暂时无法写入",
         reason:
-          "写入周期记录笔记时出错了，本次还没有写入。本地待记录仍然保留，可以重试或另存为副本。",
+          "写入记录月片时出错了，本次还没有写入。本地待记录仍然保留，可以重试或另存为副本。",
         detail: raw || null
       };
     default:
       return {
-        title: "记录笔记暂时无法写入",
-        reason: raw || "记录笔记在处理时发生了变化，本次还没有写入。本地待记录仍然保留。",
+        title: "记录月片暂时无法写入",
+        reason: raw || "记录月片在处理时发生了变化，本次还没有写入。本地待记录仍然保留。",
         detail: null
       };
   }
@@ -173,7 +167,7 @@ function failureMessage(result: Extract<CommitResult, { ok: false }>): string {
   if (raw) return raw;
   switch (result.reason) {
     case "conflict":
-      return "周期记录笔记又有新变化，本次还没有写入，本地待记录仍然保留。";
+      return "记录月片又有新变化，本次还没有写入，本地待记录仍然保留。";
     case "nothing":
       return "没有可写入的待记录内容。";
     case "busy":
@@ -265,7 +259,7 @@ export class ConflictModal extends Modal {
 
     const targetFact = facts.createDiv({ cls: "ncl-conflict-fact ncl-conflict-fact--target" });
     const targetHead = targetFact.createDiv({ cls: "ncl-conflict-fact-head" });
-    targetHead.createEl("dt", { cls: "ncl-conflict-label", text: "目标笔记" });
+    targetHead.createEl("dt", { cls: "ncl-conflict-label", text: "目标记录月片" });
     const targetFlagEl = targetHead.createSpan({
       cls: "ncl-conflict-target-flag",
       text: "当前不存在"
@@ -288,13 +282,13 @@ export class ConflictModal extends Modal {
 
     const pendingSectionEl = statusSection.createDiv({ cls: "ncl-conflict-pending" });
     const pendingHead = pendingSectionEl.createDiv({ cls: "ncl-conflict-pending-head" });
-    pendingHead.createSpan({ cls: "ncl-conflict-label", text: "待记录笔记路径" });
+    pendingHead.createSpan({ cls: "ncl-conflict-label", text: "待记录的来源笔记路径" });
     const pendingCountEl = pendingHead.createSpan({ cls: "ncl-conflict-pending-count" });
     const pendingListEl = pendingSectionEl.createEl("ul", {
       cls: "ncl-conflict-pending-list"
     });
     pendingListEl.tabIndex = 0;
-    pendingListEl.setAttr("aria-label", "仍被保留的待记录笔记路径");
+    pendingListEl.setAttr("aria-label", "仍被保留的待记录的来源笔记路径");
 
     const choices = root.createDiv({ cls: "ncl-conflict-choices" });
     choices.setAttr("role", "group");
@@ -302,10 +296,10 @@ export class ConflictModal extends Modal {
     const merge = this.createChoiceCard(choices, {
       variant: "primary",
       iconName: "file-plus",
-      title: "追加到最新笔记",
+      title: "合并到最新记录",
       badge: "推荐",
       description:
-        "重新读取目标的最新内容，在末尾追加本次记录；保留双方内容，不覆盖旧内容。",
+        "重新读取最新的记录月片，把本次待记录按记录 id 合并进去；保留双方记录，不覆盖已有记录。",
       onClick: () => {
         void this.resolve("merge");
       }
@@ -315,7 +309,7 @@ export class ConflictModal extends Modal {
       iconName: "copy",
       title: "另存为副本",
       description:
-        "不改动原目标，把本次记录写到同目录的冲突副本笔记中；本地待记录会被保留到副本里。",
+        "不改动原记录月片，把本次记录写到同目录的新格式冲突副本中；冲突副本只读保留。",
       onClick: () => {
         void this.resolve("copy");
       }
@@ -339,18 +333,6 @@ export class ConflictModal extends Modal {
       text: "稍后处理只会关闭窗口，待记录仍会保留。"
     });
     const footerActions = footer.createDiv({ cls: "ncl-conflict-footer-actions" });
-    const openTargetBtn = this.makeButton(
-      footerActions,
-      "打开目标笔记",
-      "ncl-modal-button ncl-modal-button--ghost ncl-conflict-open",
-      (event) => {
-        const targetPath = this.targetPath;
-        if (!targetPath) return;
-        const newLeaf = Boolean(event && (event.ctrlKey || event.metaKey));
-        void this.openTargetNote(targetPath, newLeaf);
-      },
-      "external-link"
-    );
     const laterBtn = this.makeButton(
       footerActions,
       "稍后处理",
@@ -376,7 +358,6 @@ export class ConflictModal extends Modal {
       mergeTitleEl: merge.titleEl,
       copyCard: copyCard.button,
       copyTitleEl: copyCard.titleEl,
-      openTargetBtn,
       laterBtn,
       feedbackEl,
       statusEl
@@ -490,13 +471,6 @@ export class ConflictModal extends Modal {
     }
     view.targetFlagEl.hidden = exists;
     view.targetFlagEl.setText(exists ? "" : "当前不存在");
-    view.openTargetBtn.disabled = this.busy || !exists;
-    view.openTargetBtn.setAttr(
-      "title",
-      exists
-        ? "打开目标笔记（按住 Ctrl/Cmd 在新标签页打开）"
-        : "目标笔记目前不存在，可能已被移动或删除"
-    );
   }
 
   private applyBusyState(): void {
@@ -512,11 +486,11 @@ export class ConflictModal extends Modal {
     else view.mergeCard.removeAttribute("aria-busy");
     if (mode === "copy") view.copyCard.setAttr("aria-busy", "true");
     else view.copyCard.removeAttribute("aria-busy");
-    view.mergeTitleEl.setText(mode === "merge" ? "正在写入…" : "追加到最新笔记");
+    view.mergeTitleEl.setText(mode === "merge" ? "正在写入…" : "合并到最新记录");
     view.copyTitleEl.setText(mode === "copy" ? "正在另存…" : "另存为副本");
     view.statusEl.setText(
       mode === "merge"
-        ? "正在重新读取最新内容并追加本次记录，请稍候…"
+        ? "正在重新读取最新记录月片并合并本次记录，请稍候…"
         : mode === "copy"
           ? "正在另存为副本，请稍候…"
           : ""
@@ -664,35 +638,6 @@ export class ConflictModal extends Modal {
     this.showFeedback(message);
   }
 
-  private async openTargetNote(path: string, newLeaf: boolean): Promise<void> {
-    if (this.busy || this.closed) return;
-    const view = this.view;
-    if (!view) return;
-    this.clearFeedback();
-    let file: TFile | null = null;
-    try {
-      file = this.findNoteFile(path);
-    } catch {
-      file = null;
-    }
-    if (!file) {
-      this.updateTargetAvailability(view);
-      this.showFeedback("目标笔记目前不存在，可能已被移动、删除或重命名。");
-      return;
-    }
-    try {
-      if (typeof this.host.openPath === "function") {
-        await this.host.openPath(file.path, newLeaf);
-      } else {
-        const leaf = newLeaf ? this.app.workspace.getLeaf("tab") : this.app.workspace.getLeaf(false);
-        await leaf.openFile(file);
-      }
-    } catch (error) {
-      if (!this.closed && this.view === view) {
-        this.showFeedback(`无法打开目标笔记：${errorText(error)}`);
-      }
-    }
-  }
 }
 
 export interface ConfirmModalOptions {

@@ -1,4 +1,11 @@
-import { ItemView, setIcon, type EventRef, type TFile, type WorkspaceLeaf } from "obsidian";
+import {
+  ItemView,
+  normalizePath,
+  setIcon,
+  type EventRef,
+  type TFile,
+  type WorkspaceLeaf
+} from "obsidian";
 import type { LedgerSettings } from "../settings-model";
 import { renderRatioBar } from "../core/render";
 import {
@@ -18,6 +25,7 @@ import {
   normalizeHistoryRoot,
   normalizeHistoryPath,
   parseHistoryFile,
+  parseHistoryStore,
   parseRecordPeriod,
   periodMatchesRange,
   stepHistoryAnchor,
@@ -30,19 +38,15 @@ import {
   type RecordTimelineItem,
   type RecordTimelineModel
 } from "../core/record-history";
+import { decodeRecordStore } from "../core/record-store";
 
 export const REVIEW_VIEW_TYPE = "record-my-learning-review";
 
 export interface ReviewViewHost {
   getSettings(): LedgerSettings;
-  /**
-   * Opens the periodic record note. `line` is the zero-based source line index
-   * captured by the parser; `newTab` is true for Ctrl/Cmd-click requests.
-   */
-  openRecordNote(path: string, line?: number, newTab?: boolean): Promise<void> | void;
   openSourceNote(path: string): Promise<void> | void;
   openRecordPanel(): Promise<void> | void;
-  openTodayRecord(): Promise<void> | void;
+  openExport(scope: "current-month" | "all"): Promise<void> | void;
   openSettings(): Promise<void> | void;
 }
 
@@ -78,6 +82,7 @@ interface SummaryToggleEntry {
   id: string;
   textEl: HTMLParagraphElement;
   button: HTMLButtonElement;
+  card: HTMLElement;
 }
 
 interface ActionButtonOptions {
@@ -455,9 +460,29 @@ export class ReviewView extends ItemView {
   private listRootFiles(settings: LedgerSettings): TFile[] {
     const root = normalizeHistoryRoot(settings.destinationRoot);
     if (!root) return [];
-    return this.app.vault
-      .getMarkdownFiles()
-      .filter((file) => isMonthlyRecordInRoot(file.path, root))
+    const rootPrefix = `${root}/`;
+    const candidates = this.app.vault.getFiles().filter((file) => {
+      const path = normalizeHistoryPath(file.path);
+      if (!path.startsWith(rootPrefix)) return false;
+      const fileName = path.slice(rootPrefix.length);
+      if (fileName.includes("/")) return false;
+      const storeMatch = /^(\d{4})-(0[1-9]|1[0-2])\.ncl\.json\.gz$/.exec(fileName);
+      if (storeMatch) return true;
+      return isMonthlyRecordInRoot(path, root);
+    });
+    const storeMonths = new Set<string>();
+    for (const file of candidates) {
+      const name = normalizeHistoryPath(file.path).slice(rootPrefix.length);
+      const match = /^(\d{4})-(0[1-9]|1[0-2])\.ncl\.json\.gz$/.exec(name);
+      if (match) storeMonths.add(`${match[1]}-${match[2]}`);
+    }
+    return candidates
+      .filter((file) => {
+        const name = normalizeHistoryPath(file.path).slice(rootPrefix.length);
+        if (!name.endsWith(".md")) return true;
+        const month = name.slice(0, -3);
+        return !storeMonths.has(month);
+      })
       .sort((a, b) => a.path.localeCompare(b.path));
   }
 
@@ -497,14 +522,24 @@ export class ReviewView extends ItemView {
     const cached = this.cache.get(key);
     if (cached) return cached;
     try {
-      const raw = await this.app.vault.cachedRead(file);
-      if (!this.isOpen) return null;
-      const entry = parseHistoryFile({ path, raw, mtime, size });
+      const fileName = path.slice(path.lastIndexOf("/") + 1);
+      const storeMatch = /^(\d{4})-(0[1-9]|1[0-2])\.ncl\.json\.gz$/.exec(fileName);
+      let entry: ParsedHistoryFile;
+      if (storeMatch) {
+        const buffer = await this.app.vault.adapter.readBinary(normalizePath(file.path));
+        if (!this.isOpen) return null;
+        const doc = decodeRecordStore(new Uint8Array(buffer), storeMatch[0].slice(0, 7));
+        entry = { ...parseHistoryStore(path, doc), mtime, size };
+      } else {
+        const raw = await this.app.vault.cachedRead(file);
+        if (!this.isOpen) return null;
+        entry = parseHistoryFile({ path, raw, mtime, size });
+      }
       this.storeCache(path, key, entry);
       return entry;
     } catch (error) {
       failures.add(path);
-      console.warn("[record-my-learning] 暂时无法读取记录笔记，将在下次刷新重试", error);
+      console.warn("[record-my-learning] 暂时无法读取记录月片，将在下次刷新重试", error);
       return null;
     }
   }
@@ -864,16 +899,6 @@ export class ReviewView extends ItemView {
     this.render({ preserveScroll: true });
   }
 
-  private openRecordNote(path: string, line?: number, newTab = false): void {
-    runHostCall(
-      () => {
-        if (newTab) return this.host.openRecordNote(path, line, true);
-        return this.host.openRecordNote(path, line);
-      },
-      "打开记录笔记"
-    );
-  }
-
   private openSourceNote(path: string): void {
     runHostCall(() => this.host.openSourceNote(path), "打开来源笔记");
   }
@@ -882,16 +907,12 @@ export class ReviewView extends ItemView {
     runHostCall(() => this.host.openRecordPanel(), "打开记录面板");
   }
 
-  private openTodayRecord(): void {
-    runHostCall(() => this.host.openTodayRecord(), "打开今日记录");
+  private openExport(scope: "current-month" | "all"): void {
+    runHostCall(() => this.host.openExport(scope), "导出记录");
   }
 
   private openSettings(): void {
     runHostCall(() => this.host.openSettings(), "打开设置");
-  }
-
-  private isNewTab(event: MouseEvent | KeyboardEvent): boolean {
-    return event.ctrlKey || event.metaKey;
   }
 
   private ignoreCardClick(event: MouseEvent): boolean {
@@ -902,6 +923,21 @@ export class ReviewView extends ItemView {
     const selection = window.getSelection();
     if (selection && selection.toString().trim().length > 0) return true;
     return false;
+  }
+
+  private toggleSummaryCard(itemId: string): boolean {
+    const entry = this.pendingSummaryToggles.find((candidate) => candidate.id === itemId);
+    if (!entry) return false;
+    const expanded = this.expandedItems.has(itemId);
+    const clamped = entry.textEl.scrollHeight > entry.textEl.clientHeight + 1;
+    if (!expanded && !clamped) return false;
+    const nextExpanded = !expanded;
+    if (nextExpanded) this.expandedItems.add(itemId);
+    else this.expandedItems.delete(itemId);
+    entry.textEl.classList.toggle("is-clamped", !nextExpanded);
+    buttonToggleSummary(entry.button, nextExpanded);
+    entry.card.classList.toggle("ncl-record-card--expandable", true);
+    return true;
   }
 
   // -------------------------------------------------------------------------
@@ -1090,10 +1126,10 @@ export class ReviewView extends ItemView {
     const actions = header.createDiv({ cls: "ncl-review-actions" });
     createActionButton(actions, {
       cls: "ncl-btn ncl-btn-primary ncl-review-open-today",
-      icon: "calendar",
-      text: "打开今日记录",
-      focusKey: "open-today",
-      onClick: () => this.openTodayRecord()
+      icon: "download",
+      text: "导出记录",
+      focusKey: "export-records",
+      onClick: () => this.openExport("all")
     });
     this.refreshButtonEl = createActionButton(actions, {
       cls: "ncl-btn ncl-review-refresh",
@@ -1325,7 +1361,7 @@ export class ReviewView extends ItemView {
       text: footnote,
       attr: {
         "aria-label":
-          "活跃记录按月记内每日标题（YYYY-MM-DD）归属日期统计；标题之前或不属于当月的内容不计入日格。"
+          "活跃记录按提交时的本地日期归属统计（回顾直接读取记录月片中的日期字段）。"
       }
     });
     this.buildLegend(footer);
@@ -1844,10 +1880,10 @@ export class ReviewView extends ItemView {
     });
     createActionButton(actions, {
       cls: "ncl-btn",
-      icon: "calendar",
-      text: "打开今日记录",
-      focusKey: "empty-open-today",
-      onClick: () => this.openTodayRecord()
+      icon: "download",
+      text: "导出记录",
+      focusKey: "empty-export-records",
+      onClick: () => this.openExport("all")
     });
     createActionButton(actions, {
       cls: "ncl-link-btn",
@@ -1891,9 +1927,9 @@ export class ReviewView extends ItemView {
       });
     createActionButton(actions, {
       cls: "ncl-link-btn",
-      text: "打开今日记录",
-      focusKey: "range-empty-today-record",
-      onClick: () => this.openTodayRecord()
+      text: "导出记录",
+      focusKey: "range-empty-export-records",
+      onClick: () => this.openExport("current-month")
     });
   }
 
@@ -1948,15 +1984,6 @@ export class ReviewView extends ItemView {
           ? `${group.recordCount} 条记录 · 已显示 ${group.shownCount}`
           : `${group.recordCount} 条记录`
     });
-    createActionButton(header, {
-      cls: "ncl-link-btn ncl-group-open",
-      text: "打开记录笔记",
-      iconAfter: "arrow-up-right",
-      focusKey: `group-open:${group.groupKey}`,
-      onClick: (event) => {
-        this.openRecordNote(group.targetPath, undefined, this.isNewTab(event));
-      }
-    });
     const list = section.createDiv({ cls: "ncl-group-records" });
     for (const item of group.records) {
       this.buildRecordCard(list, item);
@@ -1967,37 +1994,20 @@ export class ReviewView extends ItemView {
     const record = item.record;
     const timeLabel = timeLabelFor(record);
     const card = parent.createEl("article", { cls: "ncl-record-card" });
-    card.tabIndex = 0;
     card.setAttribute("role", "group");
     const descId = `ncl-record-card-desc-${++this.recordCardSeq}`;
     card.setAttribute("aria-describedby", descId);
     card.createSpan({
       cls: "ncl-sr-only",
-      text: `记录：${item.sourceDisplayName}，${timeLabel}，按 Enter 打开记录笔记`,
+      text: `记录：${item.sourceDisplayName}，${timeLabel}`,
       attr: { id: descId }
     });
     card.dataset.nclFocus = `record-card:${item.id}`;
     card.addEventListener("click", (event) => {
       if (this.ignoreCardClick(event)) return;
-      this.openRecordNote(item.targetPath, item.lineIndex, this.isNewTab(event));
+      this.toggleSummaryCard(item.id);
     });
-    card.addEventListener("keydown", (event) => {
-      if (event.target !== card) return;
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        this.openRecordNote(item.targetPath, item.lineIndex, this.isNewTab(event));
-      }
-    });
-
-    createActionButton(card, {
-      cls: "ncl-record-time",
-      text: timeLabel,
-      ariaLabel: `打开记录笔记并定位到第 ${item.lineIndex + 1} 行`,
-      focusKey: `record-time:${item.id}`,
-      onClick: (event) => {
-        this.openRecordNote(item.targetPath, item.lineIndex, this.isNewTab(event));
-      }
-    });
+    card.createSpan({ cls: "ncl-record-time", text: timeLabel });
     const rail = card.createDiv({
       cls: "ncl-record-rail",
       attr: { "aria-hidden": "true" }
@@ -2101,7 +2111,7 @@ export class ReviewView extends ItemView {
         }
       });
       toggle.setAttribute("aria-expanded", String(expanded));
-      this.pendingSummaryToggles.push({ id: item.id, textEl, button: toggle });
+      this.pendingSummaryToggles.push({ id: item.id, textEl, button: toggle, card });
     }
   }
 
@@ -2126,11 +2136,15 @@ export class ReviewView extends ItemView {
 
   private syncSummaryClamps(): void {
     for (const entry of this.pendingSummaryToggles) {
-      if (this.expandedItems.has(entry.id)) {
+      const expanded = this.expandedItems.has(entry.id);
+      if (expanded) {
         entry.button.hidden = false;
+        entry.card.classList.add("ncl-record-card--expandable");
         continue;
       }
-      entry.button.hidden = entry.textEl.scrollHeight <= entry.textEl.clientHeight + 1;
+      const overflow = entry.textEl.scrollHeight > entry.textEl.clientHeight + 1;
+      entry.button.hidden = !overflow;
+      entry.card.classList.toggle("ncl-record-card--expandable", overflow);
     }
   }
 
@@ -2143,7 +2157,7 @@ export class ReviewView extends ItemView {
     });
     setIcon(icon, "alert-triangle");
     note.createSpan({
-      text: `有 ${this.readFailureCount} 篇记录笔记暂时无法读取，刷新重试。`
+      text: `有 ${this.readFailureCount} 个记录月片暂时无法读取，刷新重试。`
     });
     createActionButton(note, {
       cls: "ncl-link-inline",

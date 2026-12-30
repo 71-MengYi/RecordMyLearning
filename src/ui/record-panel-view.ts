@@ -54,8 +54,8 @@ import {
  *   once; if the host also opens it, users could see two stacked modals.
  * - requestDiscard(paths): host confirms (ConfirmModal or equivalent) and calls
  *   ledger.discardPending(paths), then refreshes the panel via onChange/refresh().
- * - openConflictModal(), openSettings(), openReview(), openTodayRecord(),
- *   openSourceNote(path), openRecordNote(path, line?): navigation/modal side effects.
+ * - openConflictModal(), openSettings(), openReview(), openExportRecords(),
+ *   openSourceNote(path): navigation/modal side effects.
  *
  * RecordPanelOperationResult is exported from panel-model.ts and re-exported below;
  * use resultFromCommit(commitResult, { action, at }) there to populate the host's
@@ -77,9 +77,8 @@ export interface RecordPanelHost {
   openConflictModal(): void | Promise<void>;
   openSettings(): void | Promise<void>;
   openReview(): void | Promise<void>;
-  openTodayRecord(): void | Promise<void>;
+  openExportRecords(): void | Promise<void>;
   openSourceNote(path: string): void | Promise<void>;
-  openRecordNote(path: string, line?: number): void | Promise<void>;
 }
 
 export type {
@@ -404,7 +403,7 @@ export class RecordPanelView extends ItemView {
   private renderConflictBar(parent: HTMLElement, data: PanelRenderData): void {
     const conflict = data.conflict;
     if (!conflict) return;
-    const title = `记录笔记有了新改动，${data.cards.length} 篇变更已保留`;
+    const title = `记录月片有新改动，${data.cards.length} 篇变更已保留`;
     const bar = parent.createDiv({
       cls: "ncl-conflict-bar",
       attr: { role: "alert", "aria-label": "记录冲突" }
@@ -446,7 +445,7 @@ export class RecordPanelView extends ItemView {
       primary.title = "正在记录，请稍候…";
       setButtonVisual(primary, { text: "正在记录…", spinner: true });
     } else if (conflictActive) {
-      primary.title = "处理记录笔记的同步冲突";
+      primary.title = "处理记录同步冲突";
       setButtonVisual(primary, { text: "处理冲突", icon: "alert-triangle" });
       primary.addEventListener("click", () => void this.openConflict());
     } else {
@@ -454,19 +453,20 @@ export class RecordPanelView extends ItemView {
       if (!data.target.ok) primary.title = "记录位置无效，请先修正设置";
       else if (data.cards.length === 0) primary.title = "当前没有待记录变更";
       else {
-        primary.title = "将全部待记录变更写入当月月记的当天标题下";
+        primary.title = "将全部待记录变更写入当月压缩同步记录文件";
         primary.addEventListener("click", () => void this.recordAll());
       }
     }
 
     makeButton(actions, {
       cls: "ncl-button ncl-button-secondary ncl-panel-secondary",
-      text: "打开今日记录",
-      icon: "file-text",
-      title: "打开今日记录笔记",
-      focusKey: "today",
+      text: "导出本月记录",
+      icon: "download",
+      title: "导出本月记录为 Markdown（仓库外）",
+      focusKey: "export",
       disabled: busy,
-      onClick: () => void this.runNavigation(() => this.host.openTodayRecord(), "无法打开今日记录")
+      onClick: () =>
+        void this.runNavigation(() => this.host.openExportRecords(), "无法打开导出窗口")
     });
   }
 
@@ -539,7 +539,7 @@ export class RecordPanelView extends ItemView {
     if (target.ok) {
       empty.createEl("p", {
         cls: "ncl-empty-note",
-        text: "第一次记录时，会自动创建当月月记（YYYY-MM.md），并写入当天的日期标题。"
+        text: "第一次记录时，会自动创建当月压缩同步文件（YYYY-MM.ncl.json.gz）。需要阅读原生 Markdown 时，请使用「导出本月记录」。"
       });
     }
   }
@@ -731,7 +731,7 @@ export class RecordPanelView extends ItemView {
     const singleDisabled = busy || !data.target.ok || conflictActive;
     let singleTitle = "只记录这一篇笔记，其他待记录保持不变";
     if (!data.target.ok) singleTitle = "记录位置无效，请先修正设置";
-    else if (conflictActive) singleTitle = "请先处理记录笔记的冲突";
+    else if (conflictActive) singleTitle = "请先处理记录月片的冲突";
     else if (busy) singleTitle = "正在记录，请稍候…";
     const singleButton = makeButton(actions, {
       cls: "ncl-button ncl-button-sm ncl-button-secondary",
@@ -819,38 +819,6 @@ export class RecordPanelView extends ItemView {
     }
 
     const actions = section.createDiv({ cls: "ncl-result-actions" });
-    if (view.open) {
-      const openTarget = view.open;
-      makeButton(actions, {
-        cls: "ncl-button ncl-button-sm ncl-button-secondary",
-        text: openTarget.label,
-        icon: "file-text",
-        title: `打开 ${openTarget.path}`,
-        focusKey: "result-open",
-        disabled: busy,
-        onClick: () =>
-          void this.runNavigation(
-            () => this.host.openRecordNote(openTarget.path, raw.line),
-            "无法打开记录笔记"
-          )
-      });
-    }
-    if (view.secondaryOpen) {
-      const copyTarget = view.secondaryOpen;
-      makeButton(actions, {
-        cls: "ncl-button ncl-button-sm ncl-button-secondary",
-        text: copyTarget.label,
-        icon: "copy",
-        title: `打开 ${copyTarget.path}`,
-        focusKey: "result-open-copy",
-        disabled: busy,
-        onClick: () =>
-          void this.runNavigation(
-            () => this.host.openRecordNote(copyTarget.path),
-            "无法打开副本笔记"
-          )
-      });
-    }
     if (view.showConflictAction) {
       makeButton(actions, {
         cls: "ncl-button ncl-button-sm ncl-button-secondary",

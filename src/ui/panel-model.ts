@@ -318,7 +318,7 @@ export function describeAutoRecord(info: RecordPanelAutoInfo, now: number): Reco
   if (!info.enabled) {
     return {
       label: "自动记录：关闭",
-      detail: hostText || "自动记录已关闭，只有手动记录才会写入当月月记的当天标题下。",
+      detail: hostText || "自动记录已关闭，只有手动记录才会写入当月压缩同步月片。",
       enabled: false
     };
   }
@@ -798,14 +798,8 @@ export function describePanelResult(
     if (used === 0 && fallback === 0) badges.push("未使用 AI");
 
     const primaryPath = isCopy ? result.copyPath ?? result.writePath : result.writePath;
-    let open: RecordPanelResultLink | null = null;
-    if (primaryPath) {
-      open = { label: isCopy ? "打开副本笔记" : "打开记录笔记", path: primaryPath };
-    }
-    let secondaryOpen: RecordPanelResultLink | null = null;
-    if (!isCopy && result.copyPath && result.copyPath !== result.writePath) {
-      secondaryOpen = { label: "打开副本笔记", path: result.copyPath };
-    }
+    const open: RecordPanelResultLink | null = null;
+    const secondaryOpen: RecordPanelResultLink | null = null;
 
     return {
       tone: "success",
@@ -828,7 +822,7 @@ export function describePanelResult(
     return {
       tone: "warning",
       kicker: "上次操作",
-      heading: "没有写入：记录笔记有了新改动",
+      heading: "没有写入：记录月片有新改动",
       metaText: "",
       timeText,
       detail: result.message?.trim() || "待记录变更仍已保留，请先处理冲突。",
@@ -874,7 +868,7 @@ export function describePanelResult(
     writePath: writablePath,
     badges: [],
     skippedText,
-    open: writablePath ? { label: "打开记录笔记", path: writablePath } : null,
+    open: null,
     secondaryOpen: null,
     showConflictAction: false
   };

@@ -1,9 +1,9 @@
 {
   "id": "record-my-learning",
   "name": "Record My Learning",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "minAppVersion": "1.6.0",
-  "description": "用本地隐藏的 git 风格 diff 记录笔记变更：在记录面板预览并写入固定月度记录（每月 YYYY-MM.md、每天二级标题、同日记录自动归并），支持拓展名与文件夹记录范围、字数、三色比例条、可选 AI 总结与只读回顾视图。",
+  "description": "用本地隐藏的 git 风格 diff 记录笔记变更：写入按月 gzip 压缩 JSON 同步月片，不在 Obsidian 中产生记录链接，支持回顾时间线、Markdown 导出、记录范围选择、字数比例条与可选 AI 总结。",
   "author": "Meng Yi",
   "isDesktopOnly": false
 }

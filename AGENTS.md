@@ -38,6 +38,17 @@
 
 <!-- 本区由 workspace-init 创建一次，之后不再改写。项目专属规则写在这里。 -->
 
+### v2.0.0 当前口径（2026-12-30，优先于以下历史说明）
+
+- **当前版本 v2.0.0（未提交/未发布到 GitHub，仅本地实现与产物）**。记录存储为按月 gzip 压缩 JSON：`<destinationRoot>/YYYY-MM.ncl.json.gz`（`record-store.ts`，`format="record-my-learning-store"`、`schemaVersion=1`），不再写入 Markdown 月记；来源引用保存在 JSON 字段中，不产生 Obsidian 出链/反向链接/图谱边。设置仍 12 字段。
+- **写入与冲突**：`LedgerService` 用 `VaultIO` 二进制接口读写月片，保留 `targets.json` 字节哈希、稳定性等待、drift 检查、回读解压校验与 pending 保留；`merge` 按记录 id 并集（同 id 不同内容保留双方），`copy` 写 `YYYY-MM.冲突副本-*.ncl.json.gz` 且只读不进入回顾。冲突弹窗不再有“打开目标笔记”。
+- **迁移**：启动 `layoutReady` 后调用 `service.migrateLegacyRecords()`，把根目录直属 `YYYY-MM.md` 的插件记录幂等迁入压缩月片并归档到 `legacy/YYYY-MM.md.bak`（保留手写内容，不自动删除），主进程尝试 `metadataCache.deletePath(archivePath)`；旧冲突副本只读不动。回顾在月片缺失时可只读回退旧 `.md`。
+- **重命名跟随**：`noteRenamed`/`folderRenamed` 更新受影响月片的 `sourcePath/sourceName`（`renameSourceReferences`）；失败写入 `local/rename-patches.json` 并在后续提交/启动重试。记录根目录内部文件改名不触发来源重命名跟随。
+- **回顾与卡片**：`review-view.ts` 直接读取 `.ncl.json.gz`（`parseHistoryStore`）；移除打开记录文件/时间按钮/Enter 跳转；点击卡片空白处仅在摘要被截断或已展开时切换展开/收起，短摘要点击无动作；保留来源打开按钮与展开/收起按钮键盘可达；CSS 仅 `.ncl-record-card--expandable` 显示可点击态。
+- **导出**：新增 `src/core/record-export.ts` 与 `src/ui/export-modal.ts`；命令 `export-records-markdown`（导出记录为 Markdown）替换 `open-current-period-note`，命令仍 7 个。导出格式与旧月记一致；**导出目录必须在 vault 外**（默认 `<vault父目录>/Record My Learning Export`），桌面端用 `window.require` 的 `path/fs/promises/os` 写入（不要用动态 import node 模块，Obsidian 渲染进程不支持），移动端提示不可用；覆盖需确认。
+- **已完成验证（2026-12-30）**：`tsc --noEmit` 0 错误；**18 个测试文件、313 个用例全部通过**；真实 Obsidian 1.15.0 隔离测试（`.tmp/obsidian-smoke`，已清理）验证迁移归档、回顾读取压缩月片、短/长摘要卡片点击、导出弹窗独立窗口、仓库内路径拒绝、仓库外导出、重启后归档无出链。真实双端 Sync（§8.6）仍未执行，D5 未关闭；真实第三方 AI、移动端、1.6.0 实机、视觉矩阵未验证。
+- **产物**：`dist/main.js` 按 v2.0.0 banner 生产构建；`release/record-my-learning-2.0.0.zip` 本地打包；未执行 git commit/push/GitHub Release。以下 v1.x 存储/交互说明仅作历史参考，与本节冲突处以本节为准。
+
 ### 本项目是什么
 
 Obsidian 插件 **Record My Learning**（插件**显示名**，各单词首字母大写、以空格分隔；插件 id、安装/项目目录与包名仍为 `record-my-learning`），作者 **Meng Yi**，当前版本 **v1.5.0**。面向 Obsidian 用户：用类似 Git 的字符级 diff 跟踪笔记修改，待记录 diff 暂存在不同步的隐藏目录 `local/`；在右侧**记录面板**查看待记录统计、行级 diff 预览与将写入目标（D1：状态栏 / Ribbon 打开面板），手动或按小时自动（默认关闭）写入**固定月度记录**：每月一篇 `<destinationRoot>/YYYY-MM.md`（直接放在记录根目录下），月记内每天一个二级标题 `## YYYY-MM-DD`（标题下空一行），每条记录仍是原来的独立单行 `- HH:mm … %% ncl:… %%`；同一天多次提交自动进入同一日期标题下、每条记录保持独立一行（不折叠摘要、不生成 merge 行）。支持字数、黄绿红三色比例条、可选 AI 总结（新安装默认关闭 D2；成功 AI 摘要无前缀 D4；本地回退保留标签）、只读**回顾**视图（按记录日期统计的 GitHub 风格周/月/年/全部活跃记录 + 按日期区块分组的可搜索时间线）、阅读视图记录增强、设置页重构与首次引导，以及 D5 Sync 数据安全加固（外部设置键级三方合并/重载、创建竞态保护、独立记录行回读、冲突副本只读、`discardPending`）。当前共 **7 个命令**：记录全部待记录变更到周期笔记、仅记录当前笔记的变更、处理周期记录笔记的同步冲突、清空本地待记录变更（不可恢复）、打开当前周期记录笔记、打开记录面板、打开回顾。**v1.4.0 破坏性变更**：移除自定义路径模板设置与 `LedgerSettings.pathTemplate`（旧 `data.json` 忽略、不写回；`destinationRoot` 保留）；删除命令 `merge-current-record-file`（「合并当前记录文件记录」）及主入口处理函数；旧版按日/周/月/季度/年/自定义模板生成的记录文件直接舍弃（不读取、不迁移、不展示、不计入回顾/活跃，**不自动删除磁盘旧文件**）；内部旧 merge 服务/解析仅保留作非用户入口代码，不是可用功能。v1.3.1 的真实使用修复（回顾模型重建时机与渲染兜底、设置分区 `safeRender` 错误隔离/状态兜底/诊断摘要、`addClass` 分开传参、`openSettings` 已打开不误报、`.setting-item-heading` 兼容）保留。

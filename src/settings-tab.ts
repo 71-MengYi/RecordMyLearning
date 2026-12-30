@@ -8,7 +8,7 @@ import {
   type TextComponent
 } from "obsidian";
 import { buildChatCompletionsUrl, isLoopbackEndpoint } from "./core/ai";
-import { dayHeadingLine, formatDayKey } from "./core/monthly-note";
+import { formatDayKey } from "./core/monthly-note";
 import {
   buildExtensionScopeEntries,
   summarizeExcludedFolders,
@@ -89,7 +89,7 @@ interface ActionButtonOptions {
   className?: string;
 }
 
-type PluginActionName = "openRecordPanel" | "openReviewView" | "openCurrentTargetNote";
+type PluginActionName = "openRecordPanel" | "openReviewView" | "openExportDialog";
 
 type KeyStatus = "loading" | "idle" | "saving" | "saved" | "error";
 
@@ -410,7 +410,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     header.createEl("h2", { text: this.plugin.manifest.name });
     header.createEl("p", {
       cls: "ncl-settings-tagline",
-      text: "把每次笔记改动，安静地记成一行：先暂存在本机，记录后归入当月月记的当天标题下。"
+      text: "把每次笔记改动安静地记成一行：先暂存在本机，记录后写入当月压缩同步文件；回顾直接看时间线，需要原生 Markdown 时再导出。"
     });
   }
 
@@ -455,12 +455,12 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       text: "确认记录位置"
     });
     const step1Desc = step1Body.createEl("p", { cls: "ncl-onboarding-step-desc" });
-    step1Desc.appendText("默认写入按提交日期确定的月度笔记 ");
+    step1Desc.appendText("默认写入按提交日期确定的月度压缩同步文件 ");
     step1Desc.createEl("code", {
       cls: "ncl-onboarding-path",
       text: target.ok ? target.path : "（当前路径无效，请在下方修正）"
     });
-    step1Desc.appendText("（每月固定一篇 YYYY-MM.md）。想更换记录目录，可在下方「记录位置与周期笔记」修改；每日标题与同日自动归并规则固定。");
+    step1Desc.appendText("（每月固定一片 YYYY-MM.ncl.json.gz，仅作为同步文件存在）。想更换记录目录，可在下方「记录位置与同步存储」修改。");
 
     const step2 = steps.createEl("li", { cls: "ncl-onboarding-step" });
     step2.createSpan({ cls: "ncl-onboarding-step-num", text: "2" });
@@ -483,7 +483,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     });
     step3Body.createEl("p", {
       cls: "ncl-onboarding-step-desc",
-      text: "确认预览后点击记录全部，插件会把变更以一行一条纯 Markdown 归到当月月记当天的 ## YYYY-MM-DD 标题下，然后清空已提交的待记录。自动记录与 AI 都是可选项，按需开启即可。"
+      text: "确认预览后点击记录全部，插件会把变更写入当月压缩 JSON 同步月片，然后清空已提交的待记录。回顾视图直接按时间线展示；需要阅读原生 Markdown 时可导出记录。自动记录与 AI 都是可选项，按需开启即可。"
     });
 
     if (this.onboardingError) {
@@ -599,7 +599,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
         cls: "ncl-status-card-metric-hint",
         text: hasConflict
           ? "存在待处理的记录冲突；待记录仍保留在本机，处理后才能继续记录。"
-          : "已暂存在本机隐藏目录，记录后才会写入当月月记的当天标题下。"
+          : "已暂存在本机隐藏目录，记录后才会写入当月压缩同步月片。"
       });
     } else {
       pendingMetric.createDiv({ cls: "ncl-status-card-metric-value", text: "没有待记录变更" });
@@ -613,12 +613,12 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     const targetLabel = targetMetric.createDiv({ cls: "ncl-status-card-metric-label" });
     const targetIcon = targetLabel.createSpan({ cls: "ncl-status-card-metric-icon" });
     setIcon(targetIcon, "file-text");
-    targetLabel.createSpan({ text: "将写入的月度笔记" });
+    targetLabel.createSpan({ text: "将写入的同步月片" });
     if (target.ok) {
       targetMetric.createEl("code", { cls: "ncl-status-card-path", text: target.path });
       targetMetric.createDiv({
         cls: "ncl-status-card-metric-hint",
-        text: "按提交时刻解析：写入当月的 YYYY-MM.md，并归到当天的 ## YYYY-MM-DD 标题下；目录与笔记会按需自动创建。"
+        text: "按提交时刻解析：写入当月的 YYYY-MM.ncl.json.gz 压缩 JSON 同步月片；目录与文件会按需自动创建。"
       });
     } else {
       targetMetric.createDiv({
@@ -627,7 +627,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       });
       targetMetric.createDiv({
         cls: "ncl-status-card-metric-hint",
-        text: `${target.error} 请到下方「记录位置与周期笔记」修正。`
+        text: `${target.error} 请到下方「记录位置与同步存储」修正。`
       });
     }
 
@@ -640,7 +640,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       autoMetric.createDiv({ cls: "ncl-status-card-metric-value", text: "已关闭" });
       autoMetric.createDiv({
         cls: "ncl-status-card-metric-hint",
-        text: "只在手动点击「记录全部」时写入月度笔记。"
+        text: "只在手动点击「记录全部」时写入压缩同步月片。"
       });
     } else {
       autoMetric.createDiv({
@@ -659,7 +659,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       } else {
         autoMetric.createDiv({
           cls: "ncl-status-card-metric-hint",
-          text: "正在等待排程；到点后会自动写入当月的月度笔记。"
+          text: "正在等待排程；到点后会自动写入当月的压缩同步月片。"
         });
       }
     }
@@ -671,8 +671,8 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       alert.createSpan({
         cls: "ncl-status-card-alert-text",
         text: snapshot.conflict
-          ? `记录笔记有新的改动：${snapshot.conflict.message}（待记录仍已保留）`
-          : "记录笔记有新的改动，待记录仍已保留。"
+          ? `记录月片有新改动：${snapshot.conflict.message}（待记录仍已保留）`
+          : "记录月片有新改动，待记录仍已保留。"
       });
       this.createActionButton(
         alert,
@@ -697,23 +697,20 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     );
     this.createActionButton(
       actions,
-      "打开当前记录笔记",
-      () => this.invokePluginAction("openCurrentTargetNote"),
+      "导出记录为 Markdown",
+      () => this.invokePluginAction("openExportDialog"),
       {
         variant: "ghost",
-        disabled: !target.ok,
-        title: target.ok
-          ? "打开当前周期的记录笔记（尚未生成时会提示）"
-          : "请先修正路径配置"
+        title: "导出记录到仓库外的 Markdown 文件夹（桌面端）"
       }
     );
   }
 
   private renderLocationSection(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName("记录位置与周期笔记").setHeading();
+    new Setting(containerEl).setName("记录位置与同步存储").setHeading();
     containerEl.createEl("p", {
       cls: "ncl-settings-section-lead",
-      text: "记录格式固定为月度日标题，不再支持自定义路径模板：每月一篇 YYYY-MM.md，直接放在记录根目录下；月记内每天一个二级标题 ## YYYY-MM-DD，同一天的多次记录会自动追加到当天标题下，每条记录仍保持独立一行。"
+      text: "记录以月度为单位保存为 gzip 压缩 JSON：每月一片 YYYY-MM.ncl.json.gz，直接放在记录根目录下，单纯作为跨设备同步文件存在。它不会被 Obsidian 当作 Markdown 索引，不产生出链或反向链接；需要阅读原生 Markdown 时，可通过「导出记录为 Markdown」导出为旧格式（## YYYY-MM-DD 标题 + 单行记录）。"
     });
     const settings = this.plugin.settings;
     let rootInput: HTMLInputElement | null = null;
@@ -734,12 +731,12 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
           previewEl.toggleClass("is-error", Boolean(error));
           previewEl.createDiv({
             cls: "ncl-settings-path-preview-title",
-            text: error ? "路径预览（当前配置无效）" : "固定月记预览（示例数据）"
+            text: error ? "路径预览（当前配置无效）" : "同步月片与导出预览（示例数据）"
           });
           if (error) {
             previewEl.createDiv({
               cls: "ncl-settings-path-preview-empty",
-              text: "修正上方记录根目录后，这里会立即显示将要写入的月记路径与标题示例。"
+              text: "修正上方记录根目录后，这里会立即显示将要写入的同步月片路径与导出示例。"
             });
           } else {
             const now = new Date();
@@ -762,20 +759,20 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
             );
             const rows: Array<{ label: string; value: string }> = [
               {
-                label: "本月月记",
+                label: "本月同步月片",
                 value: current.ok ? current.path : `无效：${current.error}`
               },
               {
-                label: "下月月记",
+                label: "下月同步月片",
                 value: next.ok ? next.path : `无效：${next.error}`
               },
               {
-                label: "每日标题示例",
-                value: dayHeadingLine(formatDayKey(currentTs))
+                label: "导出 Markdown 示例",
+                value: `## ${formatDayKey(currentTs)} / - HH:mm 记录行`
               },
               {
-                label: "同日再次记录",
-                value: "追加到当天标题下，每条记录独立一行"
+                label: "导出范围",
+                value: "仅本月或全部记录；导出到仓库外文件夹"
               }
             ];
             for (const row of rows) {
@@ -788,7 +785,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
             }
             previewEl.createDiv({
               cls: "ncl-settings-path-note",
-              text: "以上为按当前日期计算的示例数据，并非已提交记录。目录与月记按需自动创建；已存在的月记只在当天标题下追加或插入新记录行，不改写既有标题与手写内容。"
+              text: "以上为按当前日期计算的示例数据，并非已提交记录。同步月片按需自动创建；导出时才生成现行 Markdown 记录格式，默认导出到仓库外以避免重新建立链接。"
             });
           }
         }
@@ -802,7 +799,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("记录根目录")
-      .setDesc("月度记录笔记保存在这个仓库内目录，每月固定一篇 YYYY-MM.md；该目录会自动排除，不会记录它自己的改动。")
+      .setDesc("压缩记录月片保存在这个仓库内目录，每月固定一片 YYYY-MM.ncl.json.gz；该目录会自动排除，不会记录它自己的改动。")
       .setClass("ncl-settings-row ncl-settings-row--wide")
       .addText((text) => {
         rootInput = text.inputEl;
@@ -832,19 +829,19 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     const rulesEl = containerEl.createDiv({
       cls: "ncl-settings-help ncl-settings-monthly-rules"
     });
-    rulesEl.createDiv({ text: "固定月记规则：" });
+    rulesEl.createDiv({ text: "同步存储规则：" });
     const ruleList = rulesEl.createEl("ul");
     ruleList.createEl("li", {
-      text: "每月一篇：文件固定为记录根目录下的 YYYY-MM.md，例如「变更记录/2026-12.md」，不能再自定义路径模板。"
+      text: "每月一片：文件固定为记录根目录下的 YYYY-MM.ncl.json.gz，例如「变更记录/2026-12.ncl.json.gz」；它是 gzip 压缩 JSON，仅用于同步与回顾读取。"
     });
     ruleList.createEl("li", {
-      text: "每日标题：月记内每天一个二级标题 ## YYYY-MM-DD（按提交时的本地日期）；标题下空一行后是该日的记录行。"
+      text: "记录字段：每条记录保存日期（提交时本地日期）、时间、来源、统计、摘要与标记；直接看回顾时间线即可，不再从同步文件读取 Markdown 链接。"
     });
     ruleList.createEl("li", {
-      text: "同日自动归并：同一天多次记录会追加到同一个日期标题下，每条记录仍占独立一行，不折叠摘要、不做旧式合并行。"
+      text: "导出格式：需要原生 Markdown 时使用导出，按天生成 ## YYYY-MM-DD 标题与单行记录，格式与旧月记一致；导出目录必须在仓库外。"
     });
     ruleList.createEl("li", {
-      text: "旧版文件：旧版按日、周、月、季度、年或自定义模板生成的记录文件不再读取，也不会自动删除；如不需要可自行清理。"
+      text: "旧版迁移：记录根目录直属的 YYYY-MM.md 会自动迁移到压缩同步月片，原文件归档为 legacy/YYYY-MM.md.bak（非 Markdown 后缀），不会自动删除。"
     });
 
     containerEl.createEl("p", {
@@ -1164,7 +1161,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     const body = el.createSpan({ cls: "ncl-settings-auto-info-text" });
     if (!info.enabled) {
       el.removeClass("is-enabled");
-      body.setText("自动记录已关闭：只在手动点击「记录全部」时写入月度笔记。");
+      body.setText("自动记录已关闭：只在手动点击「记录全部」时写入压缩同步月片。");
       return;
     }
     el.addClass("is-enabled");
@@ -1185,7 +1182,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("什么时候记录").setHeading();
     containerEl.createEl("p", {
       cls: "ncl-settings-section-lead",
-      text: "可以随时手动记录；也可以设定间隔，到点自动把待记录变更写入当月的月度笔记（当天标题下）。自动记录默认关闭。"
+      text: "可以随时手动记录；也可以设定间隔，到点自动把待记录变更写入当月的压缩同步月片。自动记录默认关闭。"
     });
     const settings = this.plugin.settings;
 
@@ -1438,7 +1435,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
 
     host.createDiv({
       cls: "ncl-settings-preview-foot",
-      text: "每条记录只占一行纯 Markdown，提交时归入当月月记当天的 ## YYYY-MM-DD 标题下；配色约定：🟨 改写、🟩 新增、🟥 删除，三段合计 100.0%。"
+      text: "以上为导出 Markdown 时的单行样式；同步文件保存结构化数据。配色约定：🟨 改写、🟩 新增、🟥 删除，三段合计 100.0%。"
     });
   }
 
@@ -1446,7 +1443,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("记录成什么样").setHeading();
     containerEl.createEl("p", {
       cls: "ncl-settings-section-lead",
-      text: "记录仍是一行一条纯 Markdown，提交时追加到当月月记当天标题下的新记录行；下面的开关会立即反映在预览里。"
+      text: "下面的开关决定导出 Markdown 时每条记录是否显示字数与三色比例条；回顾视图始终显示统计与摘要。"
     });
     this.stylePreviewEl = containerEl.createDiv({
       cls: "ncl-settings-style-preview",
@@ -2068,7 +2065,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       });
       conflictBody.createDiv({
         cls: "ncl-settings-data-conflict-title",
-        text: "存在待处理的记录笔记冲突"
+        text: "存在待处理的记录月片同步冲突"
       });
       conflictBody.createDiv({
         cls: "ncl-settings-data-conflict-text",
@@ -2105,7 +2102,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("数据与多端同步").setHeading();
     containerEl.createEl("p", {
       cls: "ncl-settings-section-lead",
-      text: "待记录只保存在本机，记录后才会归入当月月记的当天标题下；月度笔记与设置可以随 Obsidian Sync 同步。"
+      text: "待记录只保存在本机，记录后才会写入当月压缩同步月片；同步月片与设置可以随 Obsidian Sync 同步。"
     });
 
     const card = containerEl.createDiv({ cls: "ncl-settings-data-card" });
@@ -2140,7 +2137,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     const sync = containerEl.createDiv({ cls: "ncl-settings-sync" });
     sync.createEl("p", {
       cls: "ncl-settings-sync-lead",
-      text: "官方 Obsidian Sync 可同步月度笔记与 data.json 中的设置（需开启社区插件同步）；待记录 diff 与 API Key 只留在各自设备。"
+      text: "官方 Obsidian Sync 可同步压缩记录月片（YYYY-MM.ncl.json.gz）与 data.json 中的设置（需开启社区插件同步）；待记录 diff 与 API Key 只留在各自设备。"
     });
     const details = sync.createEl("details", {
       cls: "ncl-settings-advanced ncl-settings-sync-details"
@@ -2169,7 +2166,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       "Markdown 笔记冲突由 Sync 按各设备设置自动合并，或生成 <原名>.sync-conflict-* 冲突文件；插件写入前会校验目标指纹，遇到冲突时保留待记录，并在你选择后另存为 *.冲突副本-* 副本。插件对这两类副本只读保留，不会自动删除或改写。"
     );
     addItem(
-      "单个同步文件受订阅档位限制：Standard 5 MB / Plus 200 MB。记录按月存放在 YYYY-MM.md；单月笔记接近上限时（约超过 4 MB）建议手动归档或整理已有记录，避免单个同步文件过大。"
+      "单个同步文件受订阅档位限制：Standard 5 MB / Plus 200 MB。记录按月压缩为 YYYY-MM.ncl.json.gz；单月文件接近上限时（约超过 4 MB）建议先导出归档，再手动整理已有记录，避免单个同步文件过大。"
     );
     addItem(
       "不要同时使用 Syncthing、OneDrive、iCloud、Git 等第三方同步工具同步同一仓库或插件目录，否则可能产生重复或损坏文件；如必须使用，请自行忽略 .obsidian/plugins/record-my-learning/local/。"
@@ -2183,7 +2180,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
   private renderFooter(containerEl: HTMLElement): void {
     containerEl.createEl("p", {
       cls: "ncl-settings-footer",
-      text: "快捷入口：左侧历史图标与状态栏可打开记录面板；命令面板提供「记录全部待记录变更到周期笔记」「仅记录当前笔记的变更」「处理周期记录笔记的同步冲突」「清空本地待记录变更（不可恢复）」「打开当前周期记录笔记」「打开记录面板」「打开回顾」等命令。"
+      text: "快捷入口：左侧历史图标与状态栏可打开记录面板；命令面板提供「记录全部待记录变更到周期笔记」「仅记录当前笔记的变更」「处理周期记录笔记的同步冲突」「清空本地待记录变更（不可恢复）」「导出记录为 Markdown」「打开记录面板」「打开回顾」等命令。"
     });
   }
 }

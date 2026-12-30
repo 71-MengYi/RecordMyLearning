@@ -2132,3 +2132,66 @@
     border: 1px solid ButtonText;
   }
 }
+
+/* Record export modal (Markdown export outside the vault) */
+.ncl-export-modal {
+  width: min(560px, 92vw);
+}
+
+.ncl-export-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ncl-export-lead {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.ncl-export-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ncl-export-label {
+  font-weight: 600;
+}
+
+.ncl-export-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.ncl-export-radio,
+.ncl-export-overwrite {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ncl-export-path {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-monospace, monospace);
+  font-size: 12px;
+}
+
+.ncl-export-hint {
+  opacity: 0.8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ncl-export-error {
+  margin: 0;
+}
+
+.ncl-export-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

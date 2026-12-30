@@ -1,4 +1,5 @@
 import {
+  FileSystemAdapter,
   MarkdownView,
   Notice,
   Plugin,
@@ -15,6 +16,9 @@ import { LedgerService, type StatusSnapshot } from "./core/ledger";
 import { LocalStore } from "./core/local-store";
 import { pendingNoteStats } from "./core/pending";
 import { extensionFromPath, normalizeExtensionList } from "./core/extensions";
+import { buildExportMarkdownFiles } from "./core/record-export";
+import { decodeRecordStore, parseRecordStoreFileName } from "./core/record-store";
+import { formatTime } from "./core/time";
 import {
   formatAutoSchedule,
   formatDateTime,
@@ -56,6 +60,13 @@ import {
   type RecordPanelHost
 } from "./ui/record-panel-view";
 import { REVIEW_VIEW_TYPE, ReviewView, type ReviewViewHost } from "./ui/review-view";
+import {
+  ExportRecordsModal,
+  type ExportRecordsRequest,
+  type ExportRecordsResult,
+  type ExportScope,
+  type ExportModalHost
+} from "./ui/export-modal";
 
 const CAPTURE_DEBOUNCE_MS = 1200;
 
@@ -269,19 +280,17 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       openConflictModal: () => this.openConflictModal(),
       openSettings: () => this.openSettings(),
       openReview: () => this.openReviewView(),
-      openTodayRecord: () => this.openCurrentTargetNote(),
-      openSourceNote: (path) => this.openSourceNote(path),
-      openRecordNote: (path, line) => this.openRecordNote(path, line)
+      openExportRecords: () => this.openExportDialog("current-month"),
+      openSourceNote: (path) => this.openSourceNote(path)
     };
   }
 
   private createReviewHost(): ReviewViewHost {
     return {
       getSettings: () => this.settings,
-      openRecordNote: (path, line, newTab) => this.openRecordNote(path, line, newTab),
       openSourceNote: (path) => this.openSourceNote(path),
       openRecordPanel: () => this.openRecordPanel(),
-      openTodayRecord: () => this.openCurrentTargetNote(),
+      openExport: (scope) => this.openExportDialog(scope),
       openSettings: () => this.openSettings()
     };
   }
@@ -373,7 +382,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
         enabled: false,
         hours: null,
         nextDue: null,
-        text: "自动记录已关闭（默认）。编辑时只会生成本地隐藏的待记录 diff；点击「记录」按钮或运行命令才会写入当月月记并清空 diff。"
+        text: "自动记录已关闭（默认）。编辑时只会生成本地隐藏的待记录 diff；点击「记录」按钮或运行命令才会写入当月压缩同步月片并清空 diff。"
       };
     }
     const nextDue = this.scheduler?.getNextDue() ?? null;
@@ -391,7 +400,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       enabled: true,
       hours,
       nextDue,
-      text: `每 ${prettyHours} 小时自动记录一次；下次约 ${formatDateTime(nextDue)}（${formatAutoSchedule(nextDue, now)}）。到点后直接把全部待记录 diff 写入当月月记的当天标题下并清空已提交 diff。`
+      text: `每 ${prettyHours} 小时自动记录一次；下次约 ${formatDateTime(nextDue)}（${formatAutoSchedule(nextDue, now)}）。到点后直接把全部待记录 diff 写入当月压缩同步月片并清空已提交 diff。`
     };
   }
 
@@ -486,15 +495,10 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
 
   openConflictModal(): void {
     if (!this.getConflictInfo()) {
-      new Notice("当前没有待处理的月度记录笔记冲突。", 3000);
+      new Notice("当前没有待处理的记录月片同步冲突。", 3000);
       return;
     }
     new ConflictModal(this.app, this).open();
-  }
-
-  /** ConflictModal "打开目标笔记" hook. Keeps the same path resolution as review. */
-  async openPath(path: string, newLeaf = false): Promise<void> {
-    await this.openRecordNote(path, undefined, newLeaf);
   }
 
   /**
@@ -636,59 +640,6 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       await this.app.workspace.getLeaf(false).openFile(file);
     } catch (error) {
       new Notice(`无法打开来源笔记：${errorText(error)}`, 4000);
-    }
-  }
-
-  async openRecordNote(path: string, line?: number, newTab = false): Promise<void> {
-    const raw = typeof path === "string" ? path.trim() : "";
-    if (!raw) {
-      new Notice("没有可打开的记录笔记。", 3000);
-      return;
-    }
-    let file: TFile | null = null;
-    try {
-      file = this.findVaultFile(raw);
-    } catch {
-      file = null;
-    }
-    if (!file) {
-      new Notice(`找不到记录笔记：${raw}`, 4000);
-      return;
-    }
-    const hasLine = typeof line === "number" && Number.isFinite(line);
-    const lineIndex = hasLine ? Math.max(0, Math.floor(line)) : null;
-    try {
-      const leaf = this.app.workspace.getLeaf(newTab ? "tab" : false);
-      await leaf.openFile(
-        file,
-        lineIndex !== null ? { active: true, eState: { line: lineIndex } } : { active: true }
-      );
-      if (lineIndex === null) return;
-      try {
-        const view = leaf.view;
-        if (view instanceof MarkdownView) {
-          if (typeof view.getMode === "function" && view.getMode() === "source") {
-            const editor = view.editor;
-            const lastLine = Math.max(0, editor.lineCount() - 1);
-            const targetLine = Math.min(lineIndex, lastLine);
-            editor.setCursor({ line: targetLine, ch: 0 });
-            editor.scrollIntoView(
-              {
-                from: { line: targetLine, ch: 0 },
-                to: { line: targetLine, ch: 0 }
-              },
-              true
-            );
-          } else {
-            // Reading mode: best effort via ephemeral state; never fail the open.
-            leaf.setEphemeralState({ line: lineIndex });
-          }
-        }
-      } catch (error) {
-        console.warn("[record-my-learning] 无法定位记录行", error);
-      }
-    } catch (error) {
-      new Notice(`无法打开记录笔记：${errorText(error)}`, 4000);
     }
   }
 
@@ -902,7 +853,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     });
     this.addCommand({
       id: "resolve-sync-conflict",
-      name: "处理周期记录笔记的同步冲突",
+      name: "处理记录月片的同步冲突",
       callback: () => this.openConflictModal()
     });
     this.addCommand({
@@ -911,10 +862,10 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       callback: () => this.confirmDiscardPending()
     });
     this.addCommand({
-      id: "open-current-period-note",
-      name: "打开当前周期记录笔记",
+      id: "export-records-markdown",
+      name: "导出记录为 Markdown",
       callback: () => {
-        void this.openCurrentTargetNote();
+        this.openExportDialog("all");
       }
     });
     this.addCommand({
@@ -998,6 +949,30 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     if (this.layoutReadyHandled) return;
     this.layoutReadyHandled = true;
     try {
+      const migration = await this.service.migrateLegacyRecords();
+      const metadataCache = this.app.metadataCache as unknown as {
+        deletePath?: (path: string) => void;
+      };
+      for (const archivedPath of migration.archivedPaths) {
+        try {
+          metadataCache.deletePath?.(normalizePath(archivedPath));
+        } catch {
+          // Cache cleanup is best-effort; a restart also drops unsupported archives.
+        }
+      }
+      if (migration.migratedMonths > 0) {
+        new Notice(
+          `已将 ${migration.migratedMonths} 个月的旧记录迁移为压缩同步文件；原 Markdown 已归档到 ${this.settings.destinationRoot}/legacy/。`,
+          8000
+        );
+      }
+      if (migration.errors.length > 0) {
+        new Notice(
+          `部分旧记录未能迁移，原文件已保留：${migration.errors[0]}`,
+          9000
+        );
+        console.warn("[record-my-learning] 旧记录迁移未完成", migration.errors);
+      }
       await this.trackOpenMarkdownViews();
       this.attachToActiveMarkdownView();
       await this.primeNonMarkdownBaselines();
@@ -1009,7 +984,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     const snapshot = this.service.getStatusSnapshot();
     if (snapshot.pendingNotes > 0) {
       new Notice(
-        `${this.manifest.name}：有 ${snapshot.pendingNotes} 篇笔记的本地待记录变更（净变化约 ${snapshot.pendingCharacters} 字）。点击左侧历史图标、状态栏或运行「打开记录面板」命令即可查看并写入当月月记。`,
+        `${this.manifest.name}：有 ${snapshot.pendingNotes} 篇笔记的本地待记录变更（净变化约 ${snapshot.pendingCharacters} 字）。点击左侧历史图标、状态栏或运行「打开记录面板」命令即可查看并写入当月压缩同步月片。`,
         7000
       );
     }
@@ -1037,7 +1012,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   private maybeAttachViewAction(view: MarkdownView): void {
     if (this.viewActions.has(view)) return;
     this.viewActions.add(view);
-    view.addAction("history", "记录当前笔记变更到月度笔记", () => {
+    view.addAction("history", "记录当前笔记变更到压缩同步月片", () => {
       void this.recordCurrentNote();
     });
   }
@@ -1072,9 +1047,38 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       if (file instanceof TFile) {
         const normalizedOld = normalizePath(oldPath);
         this.cancelScheduledCapture(normalizedOld);
+        const root = this.settings.destinationRoot.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+        const newPath = normalizePath(file.path);
+        if (
+          root &&
+          (normalizedOld === root ||
+            normalizedOld.startsWith(`${root}/`) ||
+            newPath === root ||
+            newPath.startsWith(`${root}/`))
+        ) {
+          this.refreshReviewViews();
+          return;
+        }
         await this.service.noteRenamed(normalizedOld, file.path);
+        this.refreshReviewViews();
+        this.refreshPanelViews();
       } else if (file instanceof TFolder) {
+        const root = this.settings.destinationRoot.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+        const oldFolder = normalizePath(oldPath);
+        const newFolder = normalizePath(file.path);
+        if (
+          root &&
+          (oldFolder === root ||
+            oldFolder.startsWith(`${root}/`) ||
+            newFolder === root ||
+            newFolder.startsWith(`${root}/`))
+        ) {
+          this.refreshReviewViews();
+          return;
+        }
         await this.service.folderRenamed(oldPath, file.path);
+        this.refreshReviewViews();
+        this.refreshPanelViews();
         // Pending timers/hints keyed by old paths are no longer meaningful.
         for (const path of [...this.captureTimers.keys()]) {
           if (path === normalizePath(oldPath) || path.startsWith(`${normalizePath(oldPath)}/`)) {
@@ -1180,10 +1184,10 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     let tooltip: string;
     if (hasConflict) {
       label = `记录冲突 · 待记录 ${snapshot.pendingNotes} 篇`;
-      tooltip = `周期记录笔记存在同步冲突，本地待记录 ${snapshot.pendingNotes} 篇已保留。点击打开记录面板处理：可合并写入最新目标或另存冲突副本。`;
+      tooltip = `记录月片存在同步冲突，本地待记录 ${snapshot.pendingNotes} 篇已保留。点击打开记录面板处理：可合并写入最新目标或另存冲突副本。`;
     } else if (snapshot.pendingNotes > 0) {
       label = `待记录 ${snapshot.pendingNotes} 篇 · ${snapshot.pendingCharacters} 字`;
-      tooltip = "点击打开记录面板，查看待记录 diff 并确认记录到当月月记的当天标题下。";
+      tooltip = "点击打开记录面板，查看待记录 diff 并确认写入当月压缩同步月片。";
     } else {
       label = "变更已记录";
       tooltip = "当前没有待记录变更。点击打开记录面板查看状态与上次记录。";
@@ -1227,7 +1231,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     }
     const snapshot = this.service.getStatusSnapshot();
     if (snapshot.conflict && snapshot.pendingNotes > 0) {
-      new Notice("周期记录笔记存在待处理冲突，请先在弹出窗口中合并或另存副本。", 6000);
+      new Notice("记录月片存在待处理冲突，请先在弹出窗口中合并或另存副本。", 6000);
       this.rememberConflictAttempt(snapshot.conflict.message, snapshot.conflict.targetPath);
       this.openConflictModal();
       return;
@@ -1262,7 +1266,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       new Notice(text, 6000);
     } else if (result.reason === "conflict") {
       new Notice(
-        "自动记录已暂停：周期记录笔记存在同步冲突，待记录 diff 已保留。打开记录面板（状态栏或左侧图标）即可合并写入最新目标或另存冲突副本。",
+        "自动记录已暂停：记录月片存在同步冲突，待记录 diff 已保留。打开记录面板（状态栏或左侧图标）即可合并写入最新目标或另存冲突副本。",
         10000
       );
     } else if (result.reason === "invalid-config" || result.reason === "error") {
@@ -1273,21 +1277,148 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     this.refreshSettingsTabIfOpen();
   }
 
-  async openCurrentTargetNote(): Promise<void> {
-    const target = resolvePeriodicPath(this.settings, Date.now());
-    if (!target.ok) {
-      new Notice(`无法解析周期记录笔记路径：${target.error}`, 6000);
+  currentMonthKey(): string {
+    return formatTime(Date.now(), "YYYY-MM");
+  }
+
+  private getVaultBasePath(): string | null {
+    const adapter = this.app.vault.adapter;
+    if (adapter instanceof FileSystemAdapter) {
+      try {
+        const base = adapter.getBasePath();
+        return typeof base === "string" && base ? base : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  getDefaultExportDirectory(): string {
+    const base = this.getVaultBasePath();
+    if (!base) return "";
+    const trimmed = base.replace(/[\\/]+$/, "");
+    const slash = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+    const parent = slash >= 0 ? trimmed.slice(0, slash) : trimmed;
+    return `${parent}/Record My Learning Export`;
+  }
+
+  openExportDialog(scope: ExportScope = "all"): void {
+    if (!this.getVaultBasePath()) {
+      new Notice("原生 Markdown 导出仅支持桌面端 Obsidian；当前设备仍可同步与查看回顾。", 5000);
       return;
     }
-    const abstract = this.app.vault.getAbstractFileByPath(normalizePath(target.path));
-    if (!(abstract instanceof TFile)) {
-      new Notice(`当月月度笔记尚未生成：${target.path}`, 4500);
-      return;
+    const host: ExportModalHost = {
+      getDefaultExportDirectory: () => this.getDefaultExportDirectory(),
+      currentMonthKey: () => this.currentMonthKey(),
+      exportRecords: (request) => this.exportRecords(request)
+    };
+    new ExportRecordsModal(this.app, host, scope).open();
+  }
+
+  async exportRecords(request: ExportRecordsRequest): Promise<ExportRecordsResult> {
+    const basePath = this.getVaultBasePath();
+    if (!basePath) {
+      return {
+        ok: false,
+        message: "原生 Markdown 导出仅支持桌面端 Obsidian；无法定位当前仓库的磁盘路径。"
+      };
     }
     try {
-      await this.app.workspace.getLeaf(false).openFile(abstract);
+      const nodeRequire =
+        (window as unknown as { require?: (id: string) => unknown }).require ??
+        (typeof require === "function" ? require : null);
+      if (!nodeRequire) {
+        return { ok: false, message: "当前环境无法访问桌面文件系统，不能导出。" };
+      }
+      const path = nodeRequire("path") as typeof import("node:path");
+      const fs = nodeRequire("fs/promises") as typeof import("node:fs/promises");
+      const os = nodeRequire("os") as typeof import("node:os");
+      const vaultBase = path.resolve(basePath);
+      const rawDirectory = request.directory.trim();
+      if (!rawDirectory) return { ok: false, message: "请填写导出目录。" };
+      const expanded = rawDirectory.startsWith("~")
+        ? path.join(os.homedir(), rawDirectory.slice(1))
+        : rawDirectory;
+      const destination = path.resolve(expanded);
+      const relative = path.relative(vaultBase, destination);
+      if (
+        relative === "" ||
+        (!relative.startsWith("..") && !path.isAbsolute(relative))
+      ) {
+        return {
+          ok: false,
+          message: "导出目录不能位于当前 Obsidian 仓库内，否则 Obsidian 会重新索引导出文件中的链接。请选择仓库外的目录。"
+        };
+      }
+      const settings = this.settings;
+      const root = settings.destinationRoot.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+      if (!root) return { ok: false, message: "记录根目录为空，无法读取记录。" };
+      const listing = await this.app.vault.adapter.list(normalizePath(root));
+      const docs = [];
+      for (const filePath of listing.files.slice().sort()) {
+        const normalized = normalizePath(filePath).replace(/\\/g, "/");
+        const slash = normalized.lastIndexOf("/");
+        if (slash < 0 || normalized.slice(0, slash) !== root) continue;
+        const fileName = normalized.slice(slash + 1);
+        const parsedName = parseRecordStoreFileName(fileName);
+        if (!parsedName) continue;
+        try {
+          const buffer = await this.app.vault.adapter.readBinary(normalizePath(normalized));
+          const doc = decodeRecordStore(new Uint8Array(buffer), parsedName.month);
+          docs.push(doc);
+        } catch (error) {
+          return {
+            ok: false,
+            message: `读取记录月片「${normalized}」失败：${errorText(error)}`
+          };
+        }
+      }
+      const currentMonth = this.currentMonthKey();
+      const selected =
+        request.scope === "current-month"
+          ? docs.filter((doc) => doc.month === currentMonth)
+          : docs;
+      if (selected.length === 0) {
+        return {
+          ok: false,
+          message:
+            request.scope === "current-month"
+              ? `本月（${currentMonth}）还没有可导出的记录。`
+              : "还没有可导出的记录。"
+        };
+      }
+      const files = buildExportMarkdownFiles(selected);
+      if (!request.overwrite) {
+        for (const file of files) {
+          const target = path.join(destination, file.fileName);
+          try {
+            await fs.access(target);
+            return {
+              ok: false,
+              message: `目标目录已存在 ${file.fileName}；请勾选「覆盖已有文件」或更换目录。`
+            };
+          } catch {
+            // Missing target is expected.
+          }
+        }
+      }
+      await fs.mkdir(destination, { recursive: true });
+      const written: string[] = [];
+      for (const file of files) {
+        const target = path.join(destination, file.fileName);
+        const temp = `${target}.tmp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        await fs.writeFile(temp, file.content.replace(/\r?\n/g, "\r\n"), "utf8");
+        await fs.rename(temp, target);
+        written.push(target);
+      }
+      return {
+        ok: true,
+        message: `已导出 ${written.length} 个月记录为 Markdown：${destination}`,
+        files: written
+      };
     } catch (error) {
-      new Notice(`无法打开当前周期记录笔记：${errorText(error)}`, 4500);
+      return { ok: false, message: `导出失败：${errorText(error)}` };
     }
   }
 }

@@ -8,6 +8,7 @@ import type {
   SummaryRecord
 } from "./types";
 import type { RecordStyleOptions } from "../settings-model";
+import type { StoredRecord } from "./record-store";
 
 export interface Percentages {
   /** Yellow segment: rewritten characters. */
@@ -194,6 +195,43 @@ export function renderMergedRecordLine(input: MergedRecordLineInput): string {
     if (text !== undefined) parts.push(text);
   }
   return `${parts.join(" · ")} ${commitLineMarker(input.mergeId, 0)}`;
+}
+
+/**
+ * Renders one stored record back to the legacy single-line Markdown format.
+ * Used by native Markdown export; the sync store itself never contains
+ * Markdown links that Obsidian could index.
+ */
+export function renderStoredRecordLine(record: StoredRecord): string {
+  const timeLabel =
+    record.timeStart === record.timeEnd
+      ? record.timeStart
+      : `${record.timeStart}–${record.timeEnd}`;
+  const link = wikilinkForNote(record.sourcePath, record.sourceName);
+  let subject = link;
+  if (record.merged) {
+    if (record.deleted) subject = `~~${link}~~（已删除）`;
+    if (record.sealedMode === "all") subject += "（同步前快照）";
+    else if (record.sealedMode === "some") subject += "（含同步前快照）";
+  } else {
+    if (record.deleted) subject = `~~${link}~~（已删除）`;
+    if (record.sealedMode === "all") subject += "（同步前快照）";
+  }
+  const parts: string[] = [`- ${timeLabel} ${subject}`];
+  if (record.stats) {
+    if (record.style.showWordCount) parts.push(statsText(record.stats));
+    if (record.style.showRatioBar) parts.push(ratioText(record.stats));
+  }
+  if (record.summary) {
+    const text = record.summary.text;
+    if (record.summary.source === "ai") {
+      if (text.trim()) parts.push(text);
+    } else {
+      const label = record.summary.label || "本地回退";
+      parts.push(`${label}：${text}`);
+    }
+  }
+  return `${parts.join(" · ")} ${commitLineMarker(record.markerId, record.markerIndex)}`;
 }
 
 /**

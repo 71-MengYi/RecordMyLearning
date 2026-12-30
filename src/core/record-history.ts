@@ -1,5 +1,7 @@
 import type { LedgerSettings } from "../settings-model";
+import { linkTargetFromPath } from "./paths";
 import { parseDayHeading } from "./monthly-note";
+import type { RecordStoreDocument, StoredRecord } from "./record-store";
 import {
   normalizeRecordGroupKey,
   parseRecordFile,
@@ -51,6 +53,8 @@ export interface ParsedHistoryFile {
   mtime?: number;
   size?: number;
   isMarkdown: boolean;
+  /** True for compressed JSON sync store entries. */
+  isStore?: boolean;
   fileName: string;
   period: RecordPeriodInfo;
   parsed: ParsedRecordFile;
@@ -68,6 +72,7 @@ export interface HistoryFileInputLike {
   recordLines?: ParsedRecordLine[];
   recordCount?: number;
   isMarkdown?: boolean;
+  isStore?: boolean;
   fileName?: string;
 }
 
@@ -319,11 +324,15 @@ function parseLocalDayKey(dayKey: string): Date | null {
 
 /** Fixed monthly record file directly inside the record root: `YYYY-MM.md`. */
 export const MONTHLY_RECORD_FILE_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])\.md$/;
+export const MONTHLY_RECORD_STORE_PATTERN =
+  /^(\d{4})-(0[1-9]|1[0-2])\.ncl\.json\.gz$/;
 
 export function parseMonthlyRecordFileName(
   fileName: string
 ): { year: number; month: number } | null {
-  const match = MONTHLY_RECORD_FILE_PATTERN.exec(fileName);
+  const match =
+    MONTHLY_RECORD_FILE_PATTERN.exec(fileName) ??
+    MONTHLY_RECORD_STORE_PATTERN.exec(fileName);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -393,7 +402,9 @@ export function isConflictCopyFileName(name: string): boolean {
 export function parseRecordPeriod(pathOrName: string): RecordPeriodInfo {
   const normalized = normalizeHistoryPath(pathOrName);
   const fileName = normalized.split("/").pop() ?? normalized;
-  const baseName = fileName.replace(/\.md$/i, "");
+  const baseName = fileName
+    .replace(/\.ncl\.json\.gz$/i, "")
+    .replace(/\.md$/i, "");
   const isConflictCopy = isConflictCopyFileName(fileName);
   const unknown = (): RecordPeriodInfo => ({
     kind: "unknown",
@@ -595,6 +606,92 @@ export function parseHistoryFile(input: RawRecordFile): ParsedHistoryFile {
   return entry;
 }
 
+function storedSummaryToParsed(
+  record: StoredRecord
+): ParsedRecordLine["summary"] {
+  const summary = record.summary;
+  if (!summary) return undefined;
+  if (summary.source === "ai") {
+    return { kind: "ai", label: "AI 总结", text: summary.text };
+  }
+  const label = summary.label || "本地回退";
+  const localMerge = label.startsWith("本地合并");
+  const reasonMatch = /^[^（]*（([^）]*)）/.exec(label);
+  const parsed: NonNullable<ParsedRecordLine["summary"]> = {
+    kind: localMerge ? "local-merge" : "local-fallback",
+    label,
+    text: summary.text
+  };
+  if (reasonMatch?.[1]) parsed.reason = reasonMatch[1];
+  return parsed;
+}
+
+function storedRecordToParsed(record: StoredRecord, index: number): ParsedRecordLine {
+  const linkTarget = linkTargetFromPath(record.sourcePath);
+  const defaultName = displayNameFromLinkTarget(linkTarget);
+  const parsed: ParsedRecordLine = {
+    lineIndex: index,
+    dayKey: record.dayKey,
+    timeStart: record.timeStart,
+    timeEnd: record.timeEnd,
+    linkTarget,
+    deleted: record.deleted,
+    sealed: record.sealedMode !== "none",
+    merged: record.merged || record.markerId.startsWith("merge-"),
+    markerId: record.markerId,
+    markerIndex: record.markerIndex
+  };
+  if (record.sourceName && record.sourceName !== defaultName) {
+    parsed.alias = record.sourceName;
+  }
+  if (record.stats) parsed.stats = { ...record.stats };
+  const summary = storedSummaryToParsed(record);
+  if (summary) parsed.summary = summary;
+  return parsed;
+}
+
+/** Builds the same history model view from a compressed monthly store. */
+export function parseHistoryStore(
+  path: string,
+  doc: RecordStoreDocument
+): ParsedHistoryFile {
+  const normalizedPath = normalizeHistoryPath(path);
+  const fileName = normalizedPath.split("/").pop() ?? normalizedPath;
+  const period = parseRecordPeriod(normalizedPath);
+  const recordLines = doc.records.map((record, index) =>
+    storedRecordToParsed(record, index)
+  );
+  const groups: RecordGroup[] = [];
+  const groupsByKey = new Map<string, RecordGroup>();
+  for (const record of recordLines) {
+    const key = normalizeRecordGroupKey(record.linkTarget);
+    let group = groupsByKey.get(key);
+    if (!group) {
+      group = { key, records: [] };
+      groupsByKey.set(key, group);
+      groups.push(group);
+    }
+    group.records.push(record);
+  }
+  const parsed: ParsedRecordFile = {
+    lines: [],
+    groups,
+    groupsByKey,
+    recordLines
+  };
+  return {
+    path: normalizedPath,
+    raw: "",
+    isMarkdown: false,
+    isStore: true,
+    fileName,
+    period,
+    parsed,
+    recordLines,
+    recordCount: recordLines.length
+  };
+}
+
 function isParsedHistoryFile(value: HistoryFileInputLike): value is ParsedHistoryFile {
   return (
     Boolean(value.parsed) &&
@@ -623,7 +720,7 @@ export function buildActivityCounts(
   const counts = new Map<string, number>();
   for (const input of files) {
     const entry = ensureParsedHistoryFile(input);
-    if (!entry.isMarkdown) continue;
+    if (!entry.isMarkdown && entry.isStore !== true) continue;
     if (entry.period.kind !== "month" || entry.period.isConflictCopy) continue;
     for (const record of entry.recordLines) {
       const dayKey = record.dayKey;
@@ -1214,7 +1311,7 @@ export function buildRecordTimeline(
 
   const parsedFiles = files.map(ensureParsedHistoryFile);
   const rootEntries = parsedFiles.filter((entry) => {
-    if (!entry.isMarkdown) return false;
+    if (!entry.isMarkdown && entry.isStore !== true) return false;
     if (
       entry.period.kind !== "month" ||
       !entry.period.dateKnown ||

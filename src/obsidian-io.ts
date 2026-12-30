@@ -1,4 +1,4 @@
-import { TFile, normalizePath, requestUrl, type App } from "obsidian";
+import { TAbstractFile, TFile, normalizePath, requestUrl, type App } from "obsidian";
 import type { HttpRequester } from "./core/ai";
 import type { VaultIO } from "./core/ledger";
 
@@ -23,6 +23,39 @@ export function createObsidianVaultIO(app: App): VaultIO {
         throw new Error(`目标文件不存在或不是普通文件：${path}`);
       }
       await app.vault.append(file, data);
+    },
+    readBytes: async (path) => {
+      const buffer = await app.vault.adapter.readBinary(normalizePath(path));
+      return new Uint8Array(buffer);
+    },
+    createBytes: async (path, data) => {
+      const buffer = data.buffer.slice(
+        data.byteOffset,
+        data.byteOffset + data.byteLength
+      ) as ArrayBuffer;
+      await app.vault.createBinary(normalizePath(path), buffer);
+    },
+    modifyBytes: async (path, data) => {
+      const file = app.vault.getAbstractFileByPath(normalizePath(path));
+      if (!(file instanceof TFile)) {
+        throw new Error(`目标文件不存在或不是普通文件：${path}`);
+      }
+      const buffer = data.buffer.slice(
+        data.byteOffset,
+        data.byteOffset + data.byteLength
+      ) as ArrayBuffer;
+      await app.vault.modifyBinary(file, buffer);
+    },
+    rename: async (oldPath, newPath) => {
+      const file = app.vault.getAbstractFileByPath(normalizePath(oldPath));
+      if (!(file instanceof TAbstractFile)) {
+        throw new Error(`源文件不存在：${oldPath}`);
+      }
+      await app.vault.rename(file, normalizePath(newPath));
+    },
+    list: async (path) => {
+      const listing = await app.vault.adapter.list(normalizePath(path));
+      return { files: listing.files, folders: listing.folders };
     },
     createFolder: async (path) => {
       await app.vault.createFolder(normalizePath(path));

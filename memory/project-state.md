@@ -6,6 +6,13 @@ updated: 2026-12-30
 source: 2026-12-25 v1.4.0 发布整理 + 2026-12-28 记录范围选择器实现 + 2026-12-30 回顾视图悬浮提示修正与 v1.5.0 发布（含回顾 Ribbon 入口）
 ---
 
+## v2.0.0 当前实现（2026-12-30，优先于以下历史记录）
+- 记录存储改为按月 gzip 压缩 JSON 同步月片 `<destinationRoot>/YYYY-MM.ncl.json.gz`（`src/core/record-store.ts`，`format="record-my-learning-store"`、`schemaVersion=1`）；不再生成 Markdown 月记，来源引用在 JSON 字段中，不产生 Obsidian 出链/反向链接。
+- 旧 `YYYY-MM.md` 启动自动迁移并归档 `<root>/legacy/YYYY-MM.md.bak`（保留手写内容/原始字节，不自动删除）；主进程调用 `metadataCache.deletePath` 清理归档缓存；旧冲突副本只读不动；回顾在月片缺失时可只读回退旧 md。
+- `LedgerService` 二进制 `VaultIO` 写入、字节哈希 drift 校验、稳定性等待、回读解压校验、幂等；冲突 `merge` 按记录 id 并集，`copy` 写 `YYYY-MM.冲突副本-*.ncl.json.gz`；重命名跟随更新月片引用，失败记 `local/rename-patches.json`。
+- 回顾直接读压缩月片；卡片点击仅长摘要展开/收起，短摘要无动作，移除记录跳转/时间按钮/Enter 打开；保留来源打开按钮。命令 `export-records-markdown` 替换 `open-current-period-note`（仍 7 个命令）；导出弹窗强制仓库外目录、桌面端 `window.require("path"/"fs/promises"/"os")` 写入，默认 `<vault 父目录>/Record My Learning Export`；导出格式与旧月记一致。
+- 设置仍 12 字段；版本元数据 v2.0.0；`tsc --noEmit` 0 错误；**18 个测试文件、313 个用例通过**；真实 Obsidian 1.15.0 隔离自测（迁移、回顾卡片、导出弹窗/目录校验、重启后归档无出链）已通过。真实双端 Sync（D5）未执行；未执行 git commit/push/GitHub Release。
+
 ## 事实
 - 插件：显示名 **Record My Learning**（各单词首字母大写、以空格分隔；与文件夹名不同）；插件 id、安装目录、项目目录、包名、发布目录/zip、命令 id 前缀与视图 id 沿用 **`record-my-learning`**。当前 **v1.5.0**，作者 Meng Yi；旧 id `note-change-ledger`/「笔记变更记录」与历史旧安装目录 `RecordMyLearning/` 已停用。行尾 `%% ncl:… %%`、`ncl-*` CSS 与 SecretStorage id `record-my-learning-api-key` 保留以兼容既有记录格式。
 - 功能（v1.4.0 固定月度记录）：本地隐藏 pending diff、**固定月记 `<destinationRoot>/YYYY-MM.md`**（记录根目录直属，按提交时刻本地月份命名）、月记内每天 `## YYYY-MM-DD` 二级标题（标题下空一行）、每条记录仍为独立单行 `- HH:mm … %% ncl:<commitId>:<index> %%`；同一天多次提交自动进入同一日期标题下、每条独立一行（不折叠摘要、不生成旧式 merge 行）；正常 `create`/`append`（同日续写 / 新一天空行 + 新标题 / 跨月新文件），仅异常乱序（当天标题后还有其它 `## YYYY-MM-DD` 日期标题，按位置判定）才 `vault.modify` 在当天区块末尾精确插入并保留其余字节/EOL/手写。支持字数/黄绿红比例条/可选 AI 总结（新装默认关闭 D2；成功摘要无前缀、本地回退保留标签 D4）、自动小时调度、同步冲突保护、记录面板（D1）、只读回顾视图（按每日标题归属日期、按记录日期范围过滤、按日期区块 `YYYY-MM-DD · 周X` 分组）、阅读增强、设置页分区与首次引导、D5 Sync 数据安全加固（外部设置键级三方合并/重载、创建竞态保护、独立记录行回读、两类副本只读、`discardPending`）。v1.3.1 真实使用修复保留（回顾加载后始终重建模型 + 渲染兜底、设置分区 `safeRender` 错误隔离/状态兜底/诊断、`addClass` 分开传参、`.setting-item-heading` 兼容、`openSettings` 已打开不误报）。

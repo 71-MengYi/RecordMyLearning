@@ -1,5 +1,13 @@
 import { hashText } from "./hash";
-import type { PendingNote, PendingSegment, RuntimeState, StepRecord, SummaryRecord, TargetRecord } from "./types";
+import type {
+  PendingNote,
+  PendingSegment,
+  RenamePatch,
+  RuntimeState,
+  StepRecord,
+  SummaryRecord,
+  TargetRecord
+} from "./types";
 
 export interface AdapterLike {
   exists(path: string): Promise<boolean>;
@@ -24,6 +32,7 @@ export class LocalStore {
   readonly targetsPath: string;
   readonly runtimePath: string;
   readonly secretsPath: string;
+  readonly renamePatchesPath: string;
   private readonly adapter: AdapterLike;
 
   constructor(adapter: AdapterLike, baseDir: string) {
@@ -34,6 +43,7 @@ export class LocalStore {
     this.targetsPath = `${cleanBase}/targets.json`;
     this.runtimePath = `${cleanBase}/runtime.json`;
     this.secretsPath = `${cleanBase}/secrets.json`;
+    this.renamePatchesPath = `${cleanBase}/rename-patches.json`;
   }
 
   async init(): Promise<void> {
@@ -149,6 +159,47 @@ export class LocalStore {
   async saveRuntime(runtime: RuntimeState): Promise<void> {
     await this.ensureDir(this.baseDir);
     await this.adapter.write(this.runtimePath, JSON.stringify(runtime, null, 2));
+  }
+
+  async loadRenamePatches(): Promise<RenamePatch[]> {
+    if (!(await this.adapter.exists(this.renamePatchesPath))) return [];
+    try {
+      const parsed: unknown = JSON.parse(await this.adapter.read(this.renamePatchesPath));
+      if (!Array.isArray(parsed)) return [];
+      const patches: RenamePatch[] = [];
+      for (const value of parsed) {
+        if (!value || typeof value !== "object") continue;
+        const item = value as Partial<RenamePatch>;
+        if (
+          typeof item.from === "string" &&
+          typeof item.to === "string" &&
+          typeof item.folder === "boolean" &&
+          typeof item.at === "number" &&
+          Number.isFinite(item.at)
+        ) {
+          patches.push({
+            from: item.from,
+            to: item.to,
+            folder: item.folder,
+            at: item.at
+          });
+        }
+      }
+      return patches;
+    } catch {
+      return [];
+    }
+  }
+
+  async saveRenamePatches(patches: readonly RenamePatch[]): Promise<void> {
+    if (patches.length === 0) {
+      if (await this.adapter.exists(this.renamePatchesPath)) {
+        await this.adapter.remove(this.renamePatchesPath);
+      }
+      return;
+    }
+    await this.ensureDir(this.baseDir);
+    await this.adapter.write(this.renamePatchesPath, JSON.stringify(patches, null, 2));
   }
 
   async loadSecrets(): Promise<{ apiKey?: string }> {

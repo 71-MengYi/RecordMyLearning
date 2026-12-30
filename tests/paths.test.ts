@@ -18,17 +18,17 @@ function at(year: number, month: number, day: number, hour = 9, minute = 41): nu
 }
 
 describe("fixed monthly periodic paths", () => {
-  it("always resolves to root/YYYY-MM.md directly under the destination root", () => {
+  it("always resolves to root/YYYY-MM.ncl.json.gz directly under the destination root", () => {
     expect(MONTHLY_PERIOD_TEMPLATE).toBe("YYYY-MM");
     expect(resolvePeriodicPath({ destinationRoot: "变更记录" }, at(2026, 12, 25))).toEqual({
       ok: true,
-      path: "变更记录/2026-12.md",
+      path: "变更记录/2026-12.ncl.json.gz",
       relativeLabel: "2026-12",
       basename: "2026-12"
     });
     expect(resolvePeriodicPath({ destinationRoot: "日志" }, at(2026, 12, 31, 23, 59))).toMatchObject({
       ok: true,
-      path: "日志/2026-12.md",
+      path: "日志/2026-12.ncl.json.gz",
       relativeLabel: "2026-12",
       basename: "2026-12"
     });
@@ -37,26 +37,26 @@ describe("fixed monthly periodic paths", () => {
   it("rolls over to a new monthly file at local month boundaries", () => {
     expect(resolvePeriodicPath({ destinationRoot: "记录" }, at(2027, 1, 1, 0, 0))).toEqual({
       ok: true,
-      path: "记录/2027-01.md",
+      path: "记录/2027-01.ncl.json.gz",
       relativeLabel: "2027-01",
       basename: "2027-01"
     });
     expect(resolvePeriodicPath({ destinationRoot: "记录" }, at(2024, 2, 29, 12, 0))).toMatchObject({
       ok: true,
-      path: "记录/2024-02.md"
+      path: "记录/2024-02.ncl.json.gz"
     });
     expect(resolvePeriodicPath({ destinationRoot: "记录" }, at(2026, 6, 15, 12, 0))).toMatchObject({
       ok: true,
-      path: "记录/2026-06.md"
+      path: "记录/2026-06.ncl.json.gz"
     });
   });
 
   it("normalizes slashes around the destination root", () => {
     const result = resolvePeriodicPath({ destinationRoot: "/记录/" }, at(2026, 12, 25));
-    expect(result).toMatchObject({ ok: true, path: "记录/2026-12.md" });
+    expect(result).toMatchObject({ ok: true, path: "记录/2026-12.ncl.json.gz" });
     expect(resolvePeriodicPath({ destinationRoot: " 记录//子目录 " }, at(2026, 12, 25))).toEqual({
       ok: true,
-      path: "记录/子目录/2026-12.md",
+      path: "记录/子目录/2026-12.ncl.json.gz",
       relativeLabel: "2026-12",
       basename: "2026-12"
     });
@@ -78,6 +78,9 @@ describe("fixed monthly periodic paths", () => {
     expect(
       resolveConflictCopyPath("变更记录/2026-12.md", at(2026, 12, 25, 10, 2))
     ).toBe("变更记录/2026-12.冲突副本-20261225-100200.md");
+    expect(
+      resolveConflictCopyPath("变更记录/2026-12.ncl.json.gz", at(2026, 12, 25, 10, 2))
+    ).toBe("变更记录/2026-12.冲突副本-20261225-100200.ncl.json.gz");
     expect(displayNameFromPath("变更记录/2026-12.md")).toBe("2026-12");
     expect(displayNameFromPath("画板/项目.canvas")).toBe("项目");
     expect(displayNameFromPath("附件/图.PNG")).toBe("图");

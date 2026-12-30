@@ -6,6 +6,12 @@ updated: 2026-12-30
 source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真实使用热修；v1.4.0 固定月度记录发布整理；2026-12-30 回顾视图悬浮提示自建隔离测试仓库实机自测 34/34 与自测规则
 ---
 
+## v2.0.0 实测经验（2026-12-30）
+- 压缩月片（`.ncl.json.gz`）不受 Obsidian Markdown 索引/链接解析；旧 `YYYY-MM.md` 迁移归档为 `legacy/*.md.bak` 后重启或调用 `app.metadataCache.deletePath(path)`，`resolvedLinks` 中归档路径目标为空（不产生出链）。
+- **Obsidian 1.15 的 Modal/Settings 打开在独立 `about:blank` page target**（标题可能显示“设置 - vault”），CDP 先在 `http://127.0.0.1:9341/json/list` 查找新的 about:blank target 再操作 `.modal`；不能在主窗口 DOM 中找弹窗。导出弹窗找到后默认目录、范围单选、仓库内路径错误提示、仓库外导出均可在该 target 用 `Runtime.evaluate` 驱动验证。
+- **不要把 `import("node:path")` 打进插件 bundle 供 Obsidian 桌面运行时使用**：会报 `Failed to fetch dynamically imported module: node:path`；改用 `(window as any).require("path")`、`require("fs/promises")`、`require("os")`，并用 `FileSystemAdapter.getBasePath()` 判断桌面路径；移动端无 base path 时提示仅桌面端导出。
+- 验证点：旧 `YYYY-MM.md` 自动迁移+归档；回顾从月片显示 2 条记录且无“打开记录笔记”按钮；短摘要卡片点击无动作、长摘要卡片点击展开/再次点击收起、active file 不变化；导出默认仓库外路径、仓库内目录被拒绝并保留弹窗、仓库外导出文件内容为 `## YYYY-MM-DD` + 单行记录；重启后归档不产生链接。测试结束用 `Browser.close` 关闭隔离实例并清理 `.tmp/obsidian-smoke`。
+
 ## 状态
 - **2026-12-30 起执行「Agent 自建隔离测试仓库 + 真实 Obsidian 自测」规则（用户明确要求，已写入 AGENTS.md）**：凡涉及 Obsidian UI/插件运行时行为的改动，Agent 必须在 `.tmp/` 下自建测试仓库与独立 `--user-data-dir`，启动真实 Obsidian 自测，不得把基础实机验证推给用户，也不得用「待用户实机复核」作为默认交付缺口；只有用户账号/真实 vault/真实 Sync 远端/真实 AI 密钥类验收才交用户。本次回顾视图悬浮提示修正已在真实 Obsidian 1.15.0 隔离测试仓库中通过 **34/34**（CDP 真实鼠标事件 + DOM 属性/提示数量文本位置断言 + 截图；测试后已关闭实例并清理 `.tmp`）。**v1.5.0 新增的回顾 Ribbon 按钮按用户 2026-12-30 指示「不用测试了，提交新版本」未再执行真实 Obsidian 点击测试**；v1.5.0 已发布（dist 316,591 字节、zip 450,505 字节）。
 - **完整 v1.4.0 / 记录范围桌面隔离冒烟仍未完成**：记录面板、设置页/真实 Modal、首次引导、阅读增强、外部设置重载、状态栏键盘操作、固定月记写入链路、非 Markdown 文件追踪、设置页「记录范围」等完整实机冒烟需按新规则由 Agent 在隔离测试仓库继续补做；**真实双端 Obsidian Sync 验收（D5）与真实第三方 AI 仍未执行/仍待用户**。

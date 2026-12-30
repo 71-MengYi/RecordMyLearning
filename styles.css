@@ -3621,19 +3621,22 @@ button.ncl-card-discard {
   border-radius: var(--ncl-rv-radius-md);
   background: var(--ncl-rv-raised);
   box-shadow: var(--ncl-rv-shadow);
-  cursor: pointer;
   transition:
     border-color var(--ncl-rv-transition),
     box-shadow var(--ncl-rv-transition),
     transform var(--ncl-rv-transition);
 }
 
-.ncl-review .ncl-record-card:hover {
+.ncl-review .ncl-record-card--expandable {
+  cursor: pointer;
+}
+
+.ncl-review .ncl-record-card--expandable:hover {
   border-color: var(--ncl-rv-border-strong);
   box-shadow: 0 3px 14px rgba(0, 0, 0, 0.065);
 }
 
-.ncl-review .ncl-record-card:active {
+.ncl-review .ncl-record-card--expandable:active {
   transform: translateY(0.5px);
 }
 
@@ -3666,15 +3669,11 @@ button.ncl-card-discard {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-align: right;
-  cursor: pointer;
+  cursor: default;
   appearance: none;
   -webkit-appearance: none;
 }
 
-.ncl-review .ncl-record-time:hover {
-  background: var(--ncl-rv-inset);
-  color: var(--ncl-rv-text);
-}
 
 .ncl-review .ncl-record-time .ncl-btn-label {
   overflow: visible;
@@ -9058,4 +9057,67 @@ button.ncl-card-discard {
   .ncl-scope-modal .ncl-scope-folder-pill {
     border: 1px solid ButtonText;
   }
+}
+
+/* Record export modal (Markdown export outside the vault) */
+.ncl-export-modal {
+  width: min(560px, 92vw);
+}
+
+.ncl-export-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ncl-export-lead {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.ncl-export-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ncl-export-label {
+  font-weight: 600;
+}
+
+.ncl-export-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.ncl-export-radio,
+.ncl-export-overwrite {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ncl-export-path {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-monospace, monospace);
+  font-size: 12px;
+}
+
+.ncl-export-hint {
+  opacity: 0.8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ncl-export-error {
+  margin: 0;
+}
+
+.ncl-export-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

@@ -2,6 +2,40 @@
 
 Record My Learning 的版本变更记录。格式参考 Keep a Changelog，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)；仓库地址 <https://github.com/71-MengYi/RecordMyLearning>。安装包见各版本 GitHub Release 附件 `release/record-my-learning-X.Y.Z.zip`。
 
+## [2.0.0] - 2026-12-30
+
+破坏性存储变更：记录从 Markdown 月记 `YYYY-MM.md` 改为按月 gzip 压缩 JSON 同步月片 `YYYY-MM.ncl.json.gz`。记录仅作为同步与回顾数据存在，不再在 Obsidian 中产生出链、反向链接或图谱连接；需要原生 Markdown 时改为导出到仓库外。
+
+### Added
+- **压缩 JSON 月片**：`src/core/record-store.ts` 实现 `format="record-my-learning-store"`、`schemaVersion=1` 的紧凑 JSON + gzip 编解码、结构/版本/月份/统计/唯一 id 校验、确定性编码、按记录 id 并集合并与来源引用重命名。记录保存 `markerId/markerIndex/createdAt/dayKey/sourcePath/sourceName/timeStart/timeEnd/merged/deleted/sealedMode/stats/style/summary`。
+- **旧月记自动迁移**：`src/core/record-migrate.ts` 与 `LedgerService.migrateLegacyRecords()` 在启动时把记录根目录直属 `YYYY-MM.md` 中可识别插件记录迁入压缩月片（幂等并集），原文件归档为 `legacy/YYYY-MM.md.bak`（保留手写内容与原始字节，不自动删除），主进程清理归档路径元数据缓存；旧冲突副本只读不动。回顾在月片缺失时可只读回退旧月记。
+- **Markdown 导出**：`src/core/record-export.ts` 按旧格式生成 `## YYYY-MM-DD` 标题 + 空行 + 单行记录（来源链接、字数、三色比例条、摘要、状态标记、`%% ncl:… %%`）。新增 `src/ui/export-modal.ts`，支持仅本月/全部、默认仓库旁 `Record My Learning Export`、强制导出目录在仓库外、覆盖确认与错误提示；桌面端使用 `window.require` 的 `path/fs/promises/os` 写入（临时文件 + rename）。命令 `export-records-markdown` 替换原 `open-current-period-note`（命令仍 7 个）；回顾顶部/空状态、记录面板、设置页快捷入口均接入导出。
+- **来源重命名跟随**：`vault.on("rename")` 时更新受影响月片的 `sourcePath/sourceName`；失败写入 `local/rename-patches.json` 供后续重放。
+
+### Changed
+- `LedgerService` 写入路径改为二进制读写月片（`readBytes/createBytes/modifyBytes`），保留 `targets.json` 字节哈希、稳定性等待、写入前 drift 检查与回读解压校验；合并冲突改为记录 id 并集（同 id 不同内容不丢记录），副本写入 `YYYY-MM.冲突副本-*.ncl.json.gz`。
+- 回顾视图直接读取 `YYYY-MM.ncl.json.gz`（`parseHistoryStore`），不再依赖 Markdown 月记解析；时间线/活跃记录/搜索筛选保持原语义。
+- **回顾卡片交互**：移除卡片整体跳转记录文件、时间按钮点击与 Enter 打开行为；点击卡片空白处仅在摘要被截断或已展开时切换展开/收起，短摘要点击无动作；保留来源笔记打开按钮。`review.css` 与根 `styles.css` 同步。
+- 面板结果卡片移除“打开记录/副本笔记”链接；冲突弹窗改为“合并到最新记录”/“另存为副本”文案并移除“打开目标笔记”；设置页标题改为「记录位置与同步存储」，预览、规则、同步边界与文件限制说明改为压缩月片与导出；设置字段仍 12 个。
+- 版本元数据升至 2.0.0：`manifest.json`、`package.json`、`package-lock.json` 根版本、`versions.json` 新增 `"2.0.0": "1.6.0"`、esbuild banner。
+
+### Tests / Verification（2026-12-30 实际执行）
+- `tsc --noEmit` 0 错误。
+- 自动化测试：**18 个测试文件、313 个用例全部通过**（`vitest run --pool=threads`）。新增 `record-store.test.ts` 9 例、`record-storage-ledger.test.ts` 7 例，重写 `ledger-sync.test.ts` 6 例；其余更新路径与结果卡片断言，移除已被替代的旧 Markdown 追加/合并/插入测试。
+- 真实 Obsidian 1.15.0 隔离自测（`.tmp/obsidian-smoke/vault` + 独立 `--user-data-dir` + CDP）：旧 `YYYY-MM.md` 迁移并归档成功；回顾读取压缩月片 2 条记录且无“打开记录笔记”按钮；短摘要卡片点击无动作、长摘要展开/收起且不切换活动文件；导出弹窗位于独立 about:blank 窗口，默认目录/范围正确，仓库内路径被拒绝，仓库外导出 `2026-12.md` 成功；迁移后归档路径 `resolvedLinks` 即时为空，重启后再次确认无出链。测试实例已关闭并清理 `.tmp/obsidian-smoke`。
+- 构建：`dist/main.js` 使用同版本 esbuild CLI 生产构建并 normalize-eol；最终大小见文末发布状态。
+
+### Known / Not Verified
+- 真实双端 Obsidian Sync（`docs/PLAN.md` §8.6 SY-1–SY-11）尚未执行，D5 发布门槛未关闭，不得宣称已通过 Sync 验收。
+- 真实第三方 AI、移动端（原生导出仅桌面端）、Obsidian 1.6.0 最低版本实机与视觉矩阵未验证。
+- 旧冲突副本不自动清理；归档 `legacy/*.md.bak` 不随来源重命名更新；`.ncl.json.gz` 非加密文件。
+- 本次实现未自动执行 git commit/push 或 GitHub Release（除非用户另行要求）；发布包为本地 `release/record-my-learning-2.0.0.zip`。
+
+### 发布产物（本地，2026-12-30）
+- `dist/main.js`：**351,750 字节**（banner `record-my-learning v2.0.0`，UTF-8 无 BOM + CRLF）。
+- `release/record-my-learning-2.0.0.zip`：**12 个条目、367,234 字节**，SHA-256 `db9533eb071bfd7407b098f557303e4ad48a6f3461f207c4c691fb1cfed9f707`；`release/SHA256SUMS.txt` 四项重算匹配，zip 内 manifest version 2.0.0。
+- 仅本地打包与校验，未 git commit/push 或创建 GitHub Release。
+
 ## [1.5.0] - 2026-12-30
 
 v1.5.0 汇总 v1.4.0 之后的改动：新增**记录范围选择器**（拓展名胶囊与文件夹树）与**左侧 Ribbon 直接打开回顾视图**按钮；修复回顾视图悬浮提示重复/位置错位，以及 Obsidian 1.16.2 下记录范围选择器弹窗关闭按钮重复、底部操作栏被裁的问题。

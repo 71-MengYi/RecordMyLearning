@@ -2,16 +2,28 @@ import { formatTime } from "./time";
 import { extensionFromPath, isExtensionIncluded } from "./extensions";
 import type { LedgerSettings } from "../settings-model";
 
-/** Fixed monthly note template: `${destinationRoot}/YYYY-MM.md`. */
+/** Fixed monthly period key. */
 export const MONTHLY_PERIOD_TEMPLATE = "YYYY-MM";
+
+/** Monthly compressed sync store suffix: `${destinationRoot}/YYYY-MM.ncl.json.gz`. */
+export const RECORD_STORE_SUFFIX = ".ncl.json.gz";
+
+/** Legacy v1 Markdown monthly record suffix: `${destinationRoot}/YYYY-MM.md`. */
+export const LEGACY_MONTHLY_SUFFIX = ".md";
+
+const MONTH_KEY_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+export function isMonthKey(value: string): boolean {
+  return MONTH_KEY_RE.test(value);
+}
 
 export interface ResolvedTarget {
   ok: true;
-  /** Vault-relative path including `.md`. */
+  /** Vault-relative path including the compressed store suffix. */
   path: string;
-  /** Rendered relative path (without root and without `.md`). */
+  /** Rendered relative path (without root and suffix). */
   relativeLabel: string;
-  /** Final file basename without `.md`. */
+  /** Final file basename without suffix. */
   basename: string;
 }
 
@@ -72,10 +84,28 @@ export function resolvePeriodicPath(
   const monthKey = formatTime(timestamp, MONTHLY_PERIOD_TEMPLATE);
   return {
     ok: true,
-    path: `${root}/${monthKey}.md`,
+    path: `${root}/${monthKey}${RECORD_STORE_SUFFIX}`,
     relativeLabel: monthKey,
     basename: monthKey
   };
+}
+
+export function recordStorePathForMonth(root: string, monthKey: string): string {
+  const normalizedRoot = normalizeVaultPath(root);
+  return normalizedRoot
+    ? `${normalizedRoot}/${monthKey}${RECORD_STORE_SUFFIX}`
+    : `${monthKey}${RECORD_STORE_SUFFIX}`;
+}
+
+export function recordStoreFileNameForMonth(monthKey: string): string {
+  return `${monthKey}${RECORD_STORE_SUFFIX}`;
+}
+
+export function legacyMonthlyPathForMonth(root: string, monthKey: string): string {
+  const normalizedRoot = normalizeVaultPath(root);
+  return normalizedRoot
+    ? `${normalizedRoot}/${monthKey}${LEGACY_MONTHLY_SUFFIX}`
+    : `${monthKey}${LEGACY_MONTHLY_SUFFIX}`;
 }
 
 export function displayNameFromPath(path: string): string {
@@ -136,12 +166,20 @@ export function isExcludedBySettings(path: string, settings: LedgerSettings): bo
 
 export function resolveConflictCopyPath(originalTargetPath: string, timestamp: number): string {
   const normalized = normalizeVaultPath(originalTargetPath);
-  const stem = normalized.replace(/\.md$/i, "");
+  const hasStoreSuffix = normalized.toLowerCase().endsWith(RECORD_STORE_SUFFIX);
+  const hasMdSuffix = /\.md$/i.test(normalized);
+  const stem = hasStoreSuffix
+    ? normalized.slice(0, -RECORD_STORE_SUFFIX.length)
+    : hasMdSuffix
+      ? normalized.slice(0, -3)
+      : normalized;
   const slash = stem.lastIndexOf("/");
   const dir = slash >= 0 ? stem.slice(0, slash) : "";
   const base = slash >= 0 ? stem.slice(slash + 1) : stem;
   const suffix = formatTime(timestamp, "YYYYMMDD-HHmmss");
-  const copyName = `${base}.冲突副本-${suffix}.md`;
+  const copyName = hasMdSuffix
+    ? `${base}.冲突副本-${suffix}.md`
+    : `${base}.冲突副本-${suffix}${RECORD_STORE_SUFFIX}`;
   return dir ? `${dir}/${copyName}` : copyName;
 }
 

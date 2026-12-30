@@ -310,13 +310,13 @@ describe("time and status helpers", () => {
     const resolved = resolvePanelTarget(settings, now);
     expect(resolved).toMatchObject({
       ok: true,
-      path: "变更记录/2026-12.md",
+      path: "变更记录/2026-12.ncl.json.gz",
       relativeLabel: "2026-12",
       basename: "2026-12"
     });
 
     const nextMonth = resolvePanelTarget(settings, new Date(2027, 0, 1, 0, 5, 0).getTime());
-    expect(nextMonth).toMatchObject({ ok: true, path: "变更记录/2027-01.md" });
+    expect(nextMonth).toMatchObject({ ok: true, path: "变更记录/2027-01.ncl.json.gz" });
 
     const override = {
       ok: true as const,
@@ -565,7 +565,7 @@ describe("operation result mapping and presentation", () => {
     expect(view.writeLabel).toBe("写入");
     expect(view.writePath).toBe(commit.writePath);
     expect(view.badges).toEqual(["AI 使用 1 次", "本地回退 1 次"]);
-    expect(view.open).toEqual({ label: "打开记录笔记", path: commit.writePath });
+    expect(view.open).toBeNull();
     expect(view.skippedText).toContain("变更记录/2026-12-25.md");
   });
 
@@ -593,7 +593,7 @@ describe("operation result mapping and presentation", () => {
     expect(view.heading).toBe("已另存冲突副本");
     expect(view.writeLabel).toBe("副本");
     expect(view.writePath).toBe(copyPath);
-    expect(view.open).toEqual({ label: "打开副本笔记", path: copyPath });
+    expect(view.open).toBeNull();
     expect(view.secondaryOpen).toBeNull();
   });
 
@@ -612,8 +612,8 @@ describe("operation result mapping and presentation", () => {
     };
     const view = describePanelResult(result, now);
     expect(view.heading).toBe("已合并记录");
-    expect(view.open).toEqual({ label: "打开记录笔记", path: targetPath });
-    expect(view.secondaryOpen).toEqual({ label: "打开副本笔记", path: copyPath });
+    expect(view.open).toBeNull();
+    expect(view.secondaryOpen).toBeNull();
   });
 
   it("never presents a conflict, nothing, or error result as a success", () => {
@@ -699,7 +699,7 @@ describe("operation result mapping and presentation", () => {
     expect(view.heading).toBe("部分记录未完成");
     expect(view.metaText).toBe("1 篇 · 9 字");
     expect(view.writePath).toBe("变更记录/2026-12-25.md");
-    expect(view.open).toEqual({ label: "打开记录笔记", path: "变更记录/2026-12-25.md" });
+    expect(view.open).toBeNull();
     expect(view.showConflictAction).toBe(false);
   });
 
