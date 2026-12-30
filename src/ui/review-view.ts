@@ -86,7 +86,6 @@ interface ActionButtonOptions {
   icon?: string;
   iconAfter?: string;
   ariaLabel?: string;
-  title?: string;
   disabled?: boolean;
   hidden?: boolean;
   focusKey?: string;
@@ -125,12 +124,9 @@ function createActionButton(parent: HTMLElement, options: ActionButtonOptions): 
   const button = parent.createEl("button", { cls: options.cls });
   button.type = "button";
   if (options.focusKey) button.dataset.nclFocus = options.focusKey;
-  if (options.title !== undefined) button.title = options.title;
   if (options.ariaLabel !== undefined) button.setAttribute("aria-label", options.ariaLabel);
-  else if (options.title !== undefined && options.text === undefined) {
-    button.setAttribute("aria-label", options.title);
-  } else if (options.text !== undefined && options.icon !== undefined) {
-    button.setAttribute("aria-label", options.title ?? options.text);
+  else if (options.text !== undefined && options.icon !== undefined) {
+    button.setAttribute("aria-label", options.text);
   }
   if (options.icon !== undefined) {
     const iconEl = button.createSpan({ cls: "ncl-btn-icon", attr: { "aria-hidden": "true" } });
@@ -286,6 +282,7 @@ export class ReviewView extends ItemView {
   private pendingRefreshFocusKey: string | null = null;
   private searchClearEl: HTMLButtonElement | null = null;
   private pendingSummaryToggles: SummaryToggleEntry[] = [];
+  private recordCardSeq = 0;
 
   constructor(leaf: WorkspaceLeaf, host: ReviewViewHost) {
     super(leaf);
@@ -1138,7 +1135,7 @@ export class ReviewView extends ItemView {
     const body = root.createDiv({ cls: "ncl-review-body" });
     const card = body.createEl("section", {
       cls: "ncl-activity-card ncl-activity-skeleton-card",
-      attr: { "aria-label": "活跃记录加载中", "aria-busy": "true" }
+      attr: { "aria-busy": "true" }
     });
     this.buildActivityHeader(card, null);
     if (this.mode === "all") {
@@ -1197,15 +1194,12 @@ export class ReviewView extends ItemView {
     const body = root.createDiv({ cls: "ncl-review-body" });
     this.buildActivityCard(body, model, now);
     const main = body.createDiv({ cls: "ncl-review-main" });
-    const sidebar = main.createEl("aside", {
-      cls: "ncl-review-sidebar",
-      attr: { "aria-label": "概览与筛选" }
-    });
+    const sidebar = main.createEl("aside", { cls: "ncl-review-sidebar" });
     this.buildOverviewCard(sidebar, model);
     this.buildReadonlyFooter(sidebar);
     const results = main.createEl("section", {
       cls: "ncl-review-results",
-      attr: { "aria-label": "记录时间线", "data-ncl-fallback-focus": "results" }
+      attr: { "data-ncl-fallback-focus": "results" }
     });
     results.tabIndex = -1;
     this.buildSearch(results);
@@ -1233,7 +1227,7 @@ export class ReviewView extends ItemView {
     titleRow.createEl("h2", { cls: "ncl-activity-title", text: "活跃记录" });
     const tabs = titleRow.createDiv({
       cls: "ncl-activity-tabs",
-      attr: { role: "tablist", "aria-label": "活跃记录范围" }
+      attr: { role: "tablist" }
     });
     for (const option of MODE_OPTIONS) {
       const active = this.mode === option.mode;
@@ -1258,7 +1252,6 @@ export class ReviewView extends ItemView {
         cls: "ncl-icon-btn ncl-activity-nav",
         icon: "chevron-left",
         ariaLabel: prevLabel,
-        title: prevLabel,
         focusKey: "activity-prev",
         onClick: () => this.navigatePeriod(-1, "activity-prev")
       });
@@ -1266,15 +1259,13 @@ export class ReviewView extends ItemView {
         model?.rangeLabel ?? createHistoryRange(this.mode, this.anchor).label;
       const rangeEl = controls.createSpan({
         cls: "ncl-activity-range",
-        text: label,
-        attr: { title: label }
+        text: label
       });
       rangeEl.dataset.range = this.mode;
       createActionButton(controls, {
         cls: "ncl-icon-btn ncl-activity-nav",
         icon: "chevron-right",
         ariaLabel: nextLabel,
-        title: nextLabel,
         focusKey: "activity-next",
         onClick: () => this.navigatePeriod(1, "activity-next")
       });
@@ -1282,7 +1273,6 @@ export class ReviewView extends ItemView {
         cls: "ncl-btn ncl-btn-small ncl-activity-today",
         text: "今天",
         ariaLabel: this.mode === "week" ? "回到本周" : this.mode === "month" ? "回到本月" : "回到今年",
-        title: "回到今天所在的周期并清除指定日期",
         focusKey: "activity-today",
         onClick: () => this.jumpToToday("activity-today")
       });
@@ -1294,10 +1284,7 @@ export class ReviewView extends ItemView {
     model: RecordTimelineModel,
     now: Date
   ): void {
-    const card = parent.createEl("section", {
-      cls: "ncl-activity-card",
-      attr: { "aria-label": "活跃记录" }
-    });
+    const card = parent.createEl("section", { cls: "ncl-activity-card" });
     this.buildActivityHeader(card, model);
     const todayKey = formatLocalDateKey(now);
     const mode = this.mode;
@@ -1336,25 +1323,24 @@ export class ReviewView extends ItemView {
     footer.createSpan({
       cls: "ncl-activity-footnote",
       text: footnote,
-      attr: { title: "活跃记录按月记内每日标题（YYYY-MM-DD）归属日期统计；标题之前或不属于当月的内容不计入日格。" }
+      attr: {
+        "aria-label":
+          "活跃记录按月记内每日标题（YYYY-MM-DD）归属日期统计；标题之前或不属于当月的内容不计入日格。"
+      }
     });
     this.buildLegend(footer);
   }
 
   private buildLegend(parent: HTMLElement): void {
-    const legend = parent.createDiv({
-      cls: "ncl-activity-legend",
-      attr: {
-        role: "img",
-        "aria-label": "活跃强度图例：从少到多共 5 档，第 1 档为无记录"
-      }
-    });
+    const legend = parent.createDiv({ cls: "ncl-activity-legend" });
     legend.createSpan({ cls: "ncl-activity-legend-label", text: "少" });
     for (let level = 0; level <= 4; level += 1) {
       legend.createSpan({
         cls: `ncl-activity-swatch ncl-activity-level-${level}`,
-        title: level === 0 ? "无记录" : `活跃强度 ${level} 档`,
-        attr: { "aria-hidden": "true" }
+        attr: {
+          role: "img",
+          "aria-label": level === 0 ? "无记录" : `活跃强度 ${level} 档`
+        }
       });
     }
     legend.createSpan({ cls: "ncl-activity-legend-label", text: "多" });
@@ -1383,10 +1369,6 @@ export class ReviewView extends ItemView {
     const weekdayLabel = HISTORY_WEEKDAY_LABELS[day.weekday] ?? "";
     const dayNumber = day.dayOfMonth ?? 0;
     button.setAttribute("aria-label", `${dateKey} 周${weekdayLabel}，${day.count} 条记录`);
-    button.setAttribute(
-      "title",
-      `${day.month ?? 0} 月 ${dayNumber} 日 · 周${weekdayLabel}${day.isToday ? " · 今天" : ""} · ${day.count} 条记录`
-    );
     button.setAttribute("aria-pressed", String(selected));
     if (variant === "week") {
       const top = button.createSpan({ cls: "ncl-week-top" });
@@ -1419,10 +1401,7 @@ export class ReviewView extends ItemView {
     todayKey: string
   ): void {
     const week = buildWeekActivity(this.anchor, model.activityCounts, now);
-    const grid = card.createDiv({
-      cls: "ncl-activity-week",
-      attr: { role: "group", "aria-label": `${week.label} 活跃记录` }
-    });
+    const grid = card.createDiv({ cls: "ncl-activity-week" });
     const selectedKey = this.filters.dayKey;
     const roving = pickRovingDate(week.days, selectedKey, todayKey);
     for (const day of week.days) {
@@ -1461,10 +1440,7 @@ export class ReviewView extends ItemView {
     for (const label of HISTORY_WEEKDAY_LABELS) {
       weekdays.createSpan({ cls: "ncl-activity-weekday", text: label });
     }
-    const grid = container.createDiv({
-      cls: "ncl-activity-month-grid",
-      attr: { role: "group", "aria-label": `${month.label}活跃记录` }
-    });
+    const grid = container.createDiv({ cls: "ncl-activity-month-grid" });
     const selectedKey = this.filters.dayKey;
     const roving = pickRovingDate(month.days, selectedKey, todayKey);
     for (const cell of month.cells) {
@@ -1497,24 +1473,17 @@ export class ReviewView extends ItemView {
     todayKey: string
   ): void {
     const year = buildYearActivity(this.anchor.getFullYear(), model.activityCounts, now);
-    const yearEl = card.createDiv({
-      cls: "ncl-activity-year",
-      attr: { role: "group", "aria-label": `${year.year} 年活跃记录` }
-    });
+    const yearEl = card.createDiv({ cls: "ncl-activity-year" });
     const selectedKey = this.filters.dayKey;
     const allDays = year.months.flatMap((month) => month.days);
     const roving = pickRovingDate(allDays, selectedKey, todayKey);
     for (const month of year.months) {
-      const mini = yearEl.createEl("section", {
-        cls: "ncl-activity-mini",
-        attr: { "aria-label": month.label }
-      });
+      const mini = yearEl.createEl("section", { cls: "ncl-activity-mini" });
       const head = mini.createDiv({ cls: "ncl-activity-mini-head" });
       createActionButton(head, {
         cls: "ncl-activity-month-title",
         text: `${month.month} 月`,
         ariaLabel: `查看 ${year.year} 年 ${month.month} 月`,
-        title: `切换到 ${year.year} 年 ${month.month} 月`,
         focusKey: `year-month:${month.month}`,
         onClick: () => this.openMonthFromYear(year.year, month.month)
       });
@@ -1522,7 +1491,7 @@ export class ReviewView extends ItemView {
         head.createSpan({
           cls: "ncl-activity-mini-count",
           text: `${month.total} 条`,
-          attr: { title: `${month.label}共 ${month.total} 条记录` }
+          attr: { "aria-label": `${month.label}共 ${month.total} 条记录` }
         });
       }
       const weekdays = mini.createDiv({
@@ -1656,10 +1625,7 @@ export class ReviewView extends ItemView {
     const statusHead = statusGroup.createDiv({ cls: "ncl-filter-heading-row" });
     statusHead.createEl("h3", { cls: "ncl-filter-heading", text: "状态" });
     statusHead.createSpan({ cls: "ncl-filter-heading-hint", text: "可多选" });
-    const checkList = statusGroup.createDiv({
-      cls: "ncl-filter-options",
-      attr: { role: "group", "aria-label": "状态筛选（同组内任一命中）" }
-    });
+    const checkList = statusGroup.createDiv({ cls: "ncl-filter-options" });
     for (const option of STATUS_OPTIONS) {
       const active = this.filters.statuses.includes(option.value);
       const label = checkList.createEl("label", {
@@ -1690,16 +1656,12 @@ export class ReviewView extends ItemView {
     if (options.length === 0) {
       sourceGroup.createDiv({ cls: "ncl-sources-empty", text: "当前范围内暂无来源笔记" });
     } else {
-      const list = sourceGroup.createDiv({
-        cls: "ncl-source-list",
-        attr: { role: "group", "aria-label": "按来源笔记筛选" }
-      });
+      const list = sourceGroup.createDiv({ cls: "ncl-source-list" });
       for (const rank of options) {
         const active = this.filters.sourceNoteKey === rank.key;
         const button = createActionButton(list, {
           cls: `ncl-source-option${active ? " is-active" : ""}`,
-          ariaLabel: `${active ? "取消筛选" : "筛选"}来源笔记 ${rank.displayName}`,
-          title: `${rank.displayName} · ${rank.count} 条`,
+          ariaLabel: `${active ? "取消筛选" : "筛选"}来源笔记 ${rank.displayName}（${rank.count} 条）`,
           focusKey: `source:${rank.key}`,
           onClick: () => {
             this.commitFilters(
@@ -1769,7 +1731,6 @@ export class ReviewView extends ItemView {
       cls: "ncl-icon-btn ncl-search-clear",
       icon: "x",
       ariaLabel: "清除搜索",
-      title: "清除搜索",
       focusKey: "search-clear",
       hidden: this.searchDraft.length === 0,
       onClick: () => this.clearSearch()
@@ -1778,10 +1739,7 @@ export class ReviewView extends ItemView {
   }
 
   private buildFilterSummary(parent: HTMLElement, model: RecordTimelineModel): void {
-    const row = parent.createDiv({
-      cls: "ncl-filter-summary",
-      attr: { "aria-label": "当前筛选条件" }
-    });
+    const row = parent.createDiv({ cls: "ncl-filter-summary" });
     row.createSpan({ cls: "ncl-filter-summary-prefix", text: "筛选：" });
     const chips = row.createSpan({ cls: "ncl-filter-chips" });
     const addChip = (
@@ -1795,7 +1753,6 @@ export class ReviewView extends ItemView {
       const remove = chip.createEl("button", { cls: "ncl-chip-remove" });
       remove.type = "button";
       remove.setAttribute("aria-label", removeLabel);
-      remove.title = removeLabel;
       remove.dataset.nclFocus = `chip-remove:${key}`;
       const icon = remove.createSpan({
         cls: "ncl-btn-icon",
@@ -1975,10 +1932,7 @@ export class ReviewView extends ItemView {
   }
 
   private buildTimelineGroup(parent: HTMLElement, group: RecordTimelineGroup): void {
-    const section = parent.createEl("section", {
-      cls: "ncl-timeline-group",
-      attr: { "aria-label": group.displayLabel }
-    });
+    const section = parent.createEl("section", { cls: "ncl-timeline-group" });
     const header = section.createDiv({ cls: "ncl-group-header" });
     const heading = header.createDiv({ cls: "ncl-group-heading" });
     heading.createEl("h3", { cls: "ncl-group-title", text: group.displayLabel });
@@ -2015,10 +1969,13 @@ export class ReviewView extends ItemView {
     const card = parent.createEl("article", { cls: "ncl-record-card" });
     card.tabIndex = 0;
     card.setAttribute("role", "group");
-    card.setAttribute(
-      "aria-label",
-      `记录：${item.sourceDisplayName}，${timeLabel}，按 Enter 打开记录笔记`
-    );
+    const descId = `ncl-record-card-desc-${++this.recordCardSeq}`;
+    card.setAttribute("aria-describedby", descId);
+    card.createSpan({
+      cls: "ncl-sr-only",
+      text: `记录：${item.sourceDisplayName}，${timeLabel}，按 Enter 打开记录笔记`,
+      attr: { id: descId }
+    });
     card.dataset.nclFocus = `record-card:${item.id}`;
     card.addEventListener("click", (event) => {
       if (this.ignoreCardClick(event)) return;
@@ -2036,7 +1993,6 @@ export class ReviewView extends ItemView {
       cls: "ncl-record-time",
       text: timeLabel,
       ariaLabel: `打开记录笔记并定位到第 ${item.lineIndex + 1} 行`,
-      title: `打开记录笔记（第 ${item.lineIndex + 1} 行）`,
       focusKey: `record-time:${item.id}`,
       onClick: (event) => {
         this.openRecordNote(item.targetPath, item.lineIndex, this.isNewTab(event));
@@ -2062,7 +2018,6 @@ export class ReviewView extends ItemView {
       ariaLabel: record.deleted
         ? `${item.sourceDisplayName} 已删除，无法打开来源笔记`
         : `打开来源笔记 ${item.sourceDisplayName}`,
-      title: record.deleted ? "来源笔记已删除，无法打开" : "打开来源笔记",
       disabled: record.deleted,
       focusKey: `record-source:${item.id}`,
       onClick: (event) => {
@@ -2074,7 +2029,7 @@ export class ReviewView extends ItemView {
     titleWrap.createDiv({
       cls: "ncl-record-path",
       text: sourcePath,
-      attr: { title: sourcePath }
+      attr: { "aria-label": sourcePath }
     });
 
     const meta = top.createDiv({ cls: "ncl-record-meta" });
@@ -2084,7 +2039,7 @@ export class ReviewView extends ItemView {
       badges.createSpan({
         cls: localBadge.cls,
         text: localBadge.text,
-        attr: { title: localBadge.title }
+        attr: { "aria-label": localBadge.title }
       });
     }
     if (record.deleted) {
@@ -2097,7 +2052,7 @@ export class ReviewView extends ItemView {
       badges.createSpan({
         cls: "ncl-badge ncl-badge-merged",
         text: "合并",
-        attr: { title: "旧版合并格式的记录（合并行计 1 条）" }
+        attr: { "aria-label": "旧版合并格式的记录（合并行计 1 条）" }
       });
     }
 
@@ -2113,12 +2068,14 @@ export class ReviewView extends ItemView {
         statsWrap.createSpan({
           cls: `ncl-stat-pill ${pill.cls}`,
           text: pill.text,
-          attr: { title: pill.title, "aria-label": pill.title }
+          attr: { "aria-label": pill.title }
         });
       }
       const ratio = statsWrap.createSpan({
         cls: "ncl-record-ratio",
-        attr: { title: `改 ${stats.total} 字（+${stats.added} / -${stats.removed} / ~${stats.modified}）` }
+        attr: {
+          "aria-label": `改 ${stats.total} 字（+${stats.added} / -${stats.removed} / ~${stats.modified}）`
+        }
       });
       ratio.innerHTML = renderRatioBar(stats);
     }

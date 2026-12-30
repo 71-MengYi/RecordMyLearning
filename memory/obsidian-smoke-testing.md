@@ -2,14 +2,15 @@
 title: 隔离 Obsidian 实测与 mock AI 经验
 when: 当需要真实 Obsidian 验证插件、调试阅读视图或模拟 AI 时
 tags: [测试, Obsidian, 环境坑]
-updated: 2026-12-25
-source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真实使用热修；v1.4.0 固定月度记录发布整理
+updated: 2026-12-30
+source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真实使用热修；v1.4.0 固定月度记录发布整理；2026-12-30 回顾视图悬浮提示自建隔离测试仓库实机自测 34/34 与自测规则
 ---
 
 ## 状态
-- **v1.4.0 尚未完成真实 Obsidian 1.15 实机复验（待用户）**：记录面板、回顾视图、阅读增强、设置页/首次引导、外部设置重载、状态栏键盘操作以及 v1.4.0 新的固定月记写入链路均未完成 v1.4.0 实机冒烟；以下隔离方法与环境坑来自 v1.0–v1.2 实测，不代表 v1.4.0 已验证。
-- **v1.4.0 当前仅有纯模型单测 + 模拟 DOM harness**：子任务在临时真实 Chromium + 忠实 Obsidian DOM mock + mock Obsidian API harness（mock API，`addClass` 不拆空格）中验证**设置页 25/25、回顾视图 71/71**；临时环境已清理，**不是真实 Obsidian 1.15 实机**，也未连接真实 AI 或真实 Sync。真实双端 Sync 验收未执行（D5 未关闭）。
-- **v1.3.0 真实使用反馈（2026-12-25，用户真实 Obsidian 1.15）→ 已作为 v1.3.1 热修发布并保留在 v1.4.0**：用户报告回顾视图始终报“暂时无法读取记录”、设置页显示不全/缺项、以及“实际已打开设置却提示无法自动打开设置页”。修复已随 v1.3.1 发布（dist 288,832 字节、zip 399,197 字节，历史）；v1.4.0 保留这些修复（当前 dist 285,419 字节、zip 12 条目 420,539 字节，见 release-checklist）。**修复版仅经临时 Chromium DOM harness（mock API）与 v1.4.0 子任务 harness 复测，完整真实 Obsidian 实机复验仍待用户完成，真实双端 Sync 验收未执行**。教训与修复见下。
+- **2026-12-30 起执行「Agent 自建隔离测试仓库 + 真实 Obsidian 自测」规则（用户明确要求，已写入 AGENTS.md）**：凡涉及 Obsidian UI/插件运行时行为的改动，Agent 必须在 `.tmp/` 下自建测试仓库与独立 `--user-data-dir`，启动真实 Obsidian 自测，不得把基础实机验证推给用户，也不得用「待用户实机复核」作为默认交付缺口；只有用户账号/真实 vault/真实 Sync 远端/真实 AI 密钥类验收才交用户。本次回顾视图悬浮提示修正已在真实 Obsidian 1.15.0 隔离测试仓库中通过 **34/34**（CDP 真实鼠标事件 + DOM 属性/提示数量文本位置断言 + 截图；测试后已关闭实例并清理 `.tmp`）。**v1.5.0 新增的回顾 Ribbon 按钮按用户 2026-12-30 指示「不用测试了，提交新版本」未再执行真实 Obsidian 点击测试**；v1.5.0 已发布（dist 316,591 字节、zip 450,505 字节）。
+- **完整 v1.4.0 / 记录范围桌面隔离冒烟仍未完成**：记录面板、设置页/真实 Modal、首次引导、阅读增强、外部设置重载、状态栏键盘操作、固定月记写入链路、非 Markdown 文件追踪、设置页「记录范围」等完整实机冒烟需按新规则由 Agent 在隔离测试仓库继续补做；**真实双端 Obsidian Sync 验收（D5）与真实第三方 AI 仍未执行/仍待用户**。
+- **v1.4.0 已有纯模型单测 + 模拟 DOM harness**：子任务在临时真实 Chromium + 忠实 Obsidian DOM mock + mock Obsidian API harness（mock API，`addClass` 不拆空格）中验证**设置页 25/25、回顾视图 71/71**；临时环境已清理，**不是真实 Obsidian 1.15 实机**。2026-12-30 工具提示修正另经真实 Obsidian 1.15.0 自测 34/34（见上）；真实双端 Sync 验收未执行（D5 未关闭）。
+- **v1.3.0 真实使用反馈（2026-12-25，用户真实 Obsidian 1.15）→ 已作为 v1.3.1 热修发布并保留在 v1.4.0**：用户报告回顾视图始终报“暂时无法读取记录”、设置页显示不全/缺项、以及“实际已打开设置却提示无法自动打开设置页”。修复已随 v1.3.1 发布（dist 288,832 字节、zip 399,197 字节，历史）；v1.4.0 保留这些修复（当前 dist 316,338 字节、zip 12 条目 420,539 字节，见 release-checklist）。教训与修复见下。
 
 ## v1.4.0 待实机复验的重点（真实验证时优先覆盖）
 - 固定月记：首次提交创建 `<根目录>/YYYY-MM.md`（`## YYYY-MM-DD` + 空行 + 独立记录行）；同一天再次提交追加到同一标题下、不新增标题/不合并行；跨日追加空行 + 新日期标题；跨月新建 `YYYY-MM.md`；异常乱序（当天标题后已有其它日期标题，例如手工准备的文件）用 `modify` 精确插入当天区块末尾，逐字节保留其它日期记录、手写、空行、CRLF/LF；写入失败/回读失败保留 pending 并可幂等重试。自动单测覆盖见 `monthly-note.test.ts` 38、`ledger.test.ts` 55，但不能替代真实 Obsidian Vault 写入与 UI 反馈验证。
@@ -25,13 +26,18 @@ source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真�
 - **Obsidian 1.15 `Setting.setHeading()` 的真实类名是 `.setting-item-heading`**（不是旧代码/模拟里的 `.set-heading`）。样式写成 `.setting-item:is(.set-heading, .setting-item-heading)`（根 `styles.css` 与 `src/ui/styles/settings.css` 同步）；真实 Obsidian 1.15 的 `Setting`/组件方法可从 `C:\Program Files\Obsidian\resources\obsidian.asar` 只读核对（如 Modal.open、Setting、PluginSettingTab）。**DOM 类操作规则**：真实 Obsidian 的 `el.addClass(...args)` / `removeClass` / `toggleClass` 每个参数必须是单个 class token，多个 class 要么传多个参数要么用 `classList.add("a","b")`；只有 `Setting.setClass("a b")` 与 `createEl({ cls: "a b" })` 接受带空格字符串。
 - **v1.3.1 验证边界（历史）**：打包前用临时真实 Chromium + 忠实 Obsidian DOM harness（`addClass` 不拆空格、mock API；一次性临时环境，已清理）复测：回顾视图周/月/年/全部四视图正常渲染、设置页 17 项/5 个分区标题无缺失且无诊断错误。它是模拟 DOM 与 mock API，**不能替代真实 Obsidian 1.15 实机复测与真实双端 Sync 验收**；v1.4.0 设置页结构与项数已变化（设置页 25/25 断言、回顾 71/71 断言，仍为模拟环境）。
 
-## 隔离方法
-- 用 `Start-Process Obsidian.exe -ArgumentList "--user-data-dir=<workspace>/.tmp/smoke/userdata","--remote-debugging-port=9333"` 启动独立实例；`obsidian.json` 指向 `.tmp/smoke/vault`。
-- 绝不使用真实仓库/真实 `%APPDATA%\Obsidian`；测完 `Browser.close`、关闭 mock 服务并删除 `.tmp`。
-- 可用 Node CDP（WebSocket）驱动：`Runtime.evaluate` 调 `app.plugins.plugins["record-my-learning"]`，必要时临时覆写 `service.now` 控制提交时间，验证完不用还原（临时仓库）；测 v1.4.0 月记时可用它跨日/跨月模拟提交时刻、准备乱序文件验证 modify 精确保留字节。
+## 隔离方法（2026-12-30 实测修订）
+- 在 `.tmp/<name>/vault` 构建测试仓库：放示例笔记、`变更记录/YYYY-MM.md`（示例记录）、`.obsidian/community-plugins.json`（`["record-my-learning"]`）与 `.obsidian/plugins/record-my-learning/{manifest.json,main.js,styles.css}`（从当前 `dist/main.js` 复制，不能用旧产物）。
+- 写 `.tmp/<name>/userdata/obsidian.json`：`{"vaults":{"smoketest":{"path":"<vault绝对路径>","ts":1700000000000,"open":true}}}`（路径按 JSON 转义）。
+- **启动方式（关键坑）**：DSH shell 进程处于 **Low Mandatory Level**，直接启动 Electron 会 FATAL `mojo\public\cpp\platform\platform_channel.cc:108 Check failed ... 拒绝访问 (0x5)`；启动命令必须使用 `pwsh` 工具的 `sandbox_permissions: "danger-full-access"` 一次性提权到 **Medium** 后再用官方 `C:\Program Files\Obsidian\Obsidian.exe --user-data-dir=<workspace>\.tmp\<name>\userdata --remote-debugging-port=9341`。不同 `--user-data-dir` 可与用户正在运行的 Obsidian 并存（单实例锁按用户数据目录隔离）；日志里 `\\.\pipe\obsidian-cli-Dayiy` 的 EADDRINUSE 只是 CLI 监听失败，可忽略。**不要复制 Obsidian 目录或编译自定义启动器**（会被系统拦截或无法启动）。
+- 绝不使用真实仓库/真实 `%APPDATA%\Obsidian`；用 Node（`C:\Program Files\nodejs\node.exe`，内置 fetch/WebSocket）通过 CDP 驱动：连接 `http://127.0.0.1:9341/json/list` 中 `url` 以 `app://obsidian.md` 开头的 page；首次打开会弹「你是否信任这个仓库的作者？」，先用 `Runtime.evaluate` 点击文本含「信任仓库作者并启用插件」的按钮，等待重载后确认 `app.plugins.plugins["record-my-learning"]` 存在。
+- 打开回顾：`app.commands.executeCommandById("record-my-learning:open-review-view")`；`Runtime.evaluate` 读取 DOM/属性/调用插件；`Input.dispatchMouseEvent` 派发真实 `mouseMoved` 触发悬浮；`Page.captureScreenshot` 截图。
+- 悬浮测试要点：先 `el.scrollIntoView({block:"center", inline:"center", behavior:"instant"})` 并等位置稳定（用 `document.elementFromPoint` 确认命中目标或其子元素，必要时重试）；Obsidian 全局对 `[aria-label]` 显示圆角 `.tooltip`，**默认延迟约 1000ms**（`fd=1e3`），mousemove 后至少等 1.3s 再断言；原生 `title` 由浏览器绘制、不进入 DOM，需直接检查 `getAttribute("title")` 是否为 null。断言 `.tooltip` 数量/文本/位置。
+- 测完用 `/json/version` 的 `webSocketDebuggerUrl` 发送 `Browser.close` 关闭隔离实例（确认用户原 Obsidian 进程仍在、调试端口关闭），删除整个 `.tmp/<name>`（vault/userdata/脚本/截图）；若使用本地 mock AI，测试后一并关闭并删除。
 - AI 用本地 `127.0.0.1:18080` mock `/v1/chat/completions`，通过插件 `data.json` 指向它；密钥不写文档与仓库。
 
 ## 测试环境坑（v1.3.0/v1.3.1/v1.4.0 实测）
+- **2026-12-30**：真实 Obsidian 自测的两个关键点——启动必须 `danger-full-access` 摆脱 Low 完整性（否则 Electron FATAL `platform_channel.cc` 拒绝访问；复制 Obsidian 可执行文件/编译启动器也被系统拦截）；悬浮断言要等 Obsidian 圆角提示约 **1000ms** 延迟，且 `title` 属性位于 DOM 但原生方框提示不进入 DOM，需用属性断言校验无重复提示。
 - Vitest 的 `obsidian` stub（`tests/obsidian-stub.ts`）只导出 `moment`；`ItemView`/`Plugin`/Modal 等 UI 文件不直接进单测导入链，可测规则放 `src/core/` 或 `src/ui/*model*.ts` 等纯模块。v1.4.0 自动测试为 **14 个测试文件、302 个用例**，`tsc --noEmit` 0 错误；含纯模块 `monthly-note.ts`（38 用例）。
 - 当前受限沙箱中 Vitest 默认 forks 会 `spawn EPERM`，需 `<NODE> node_modules/vitest/vitest.mjs run --pool=threads`；Node 用绝对路径 `C:/Users/Dayiy/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/node/bin/node.exe`（实测 v24.22.3）。
 - 同一沙箱中 esbuild 的 JS API（`node esbuild.config.mjs production`）也会因 spawn 子进程 `spawn EPERM` 失败；可运行同版本 `node_modules/@esbuild/win32-x64/esbuild.exe` CLI 并按配置文件同一参数直接构建（详见 `memory/release-checklist.md`），避免旧 `dist/main.js` 被打包。v1.4.0 实测产出 `dist/main.js` **285,419 字节**（normalize 后 CRLF、52 个 CRLF 换行、无 BOM），`release/record-my-learning-1.4.0.zip` **12 个条目、420,539 字节**，SHA256SUMS.txt 四项重算匹配。esbuild 会把中文压缩为 `\uXXXX`，bundle 关键词检查用 ASCII 命令/视图 id（如 `open-review-view`、`record-my-learning-panel`），并确认 `merge-current-record-file` 不在 bundle 中（内部旧 `mergeCurrentRecordFile` 字符串仍存在，属预期）；`v1.4.0` 仅在 banner 出现 1 次，不含 `v1.3.1`/`v1.3.0`。
@@ -42,4 +48,4 @@ source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真�
 - 用 `editor.setValue` 前先确认 `activeLeaf.view.getMode()==="source"` 且 active 文件正确，避免误写到别的笔记。
 
 ## 来源
-2026-12-25 v1.0–v1.2 隔离冒烟实测；2026-12-25 v1.3.0 发布整理；2026-12-25 v1.3.1 真实使用热修发布整理；2026-12-25 v1.4.0 固定月度记录改造发布整理。
+2026-12-25 v1.0–v1.2 隔离冒烟实测；2026-12-25 v1.3.0 发布整理；2026-12-25 v1.3.1 真实使用热修发布整理；2026-12-25 v1.4.0 固定月度记录改造发布整理；2026-12-30 回顾视图悬浮提示自建隔离测试仓库实机自测 34/34 与自测规则。

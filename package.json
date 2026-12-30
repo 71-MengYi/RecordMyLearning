@@ -1,7 +1,7 @@
 {
   "name": "record-my-learning",
-  "version": "1.4.0",
-  "description": "A local-first Obsidian plugin that records note changes with git-style diffs, hidden local staging, fixed monthly notes grouped by day, and optional AI summaries.",
+  "version": "1.5.0",
+  "description": "A local-first Obsidian plugin that records note changes with git-style diffs, hidden local staging, fixed monthly notes grouped by day, configurable record scope, optional AI summaries, and a read-only review view.",
   "author": "Meng Yi",
   "private": true,
   "type": "module",

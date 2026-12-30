@@ -69,6 +69,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   private summarizer!: OpenAiCompatibleSummarizer;
   private statusBarEl: HTMLElement | null = null;
   private ribbonEl: HTMLElement | null = null;
+  private reviewRibbonEl: HTMLElement | null = null;
   private settingsTab: NoteChangeLedgerSettingTab | null = null;
   private readonly captureTimers = new Map<string, number>();
   private readonly captureHints = new Map<string, boolean>();
@@ -132,6 +133,11 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       void this.openRecordPanel();
     });
     this.ribbonEl.addClass("ncl-ribbon");
+    this.reviewRibbonEl = this.addRibbonIcon("calendar-days", "打开回顾", () => {
+      void this.openReviewView();
+    });
+    this.reviewRibbonEl.addClass("ncl-ribbon");
+    this.reviewRibbonEl.setAttribute("aria-label", "打开回顾");
 
     this.settingsTab = new NoteChangeLedgerSettingTab(this.app, this);
     this.addSettingTab(this.settingsTab);

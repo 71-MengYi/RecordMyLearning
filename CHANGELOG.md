@@ -2,11 +2,12 @@
 
 Record My Learning 的版本变更记录。格式参考 Keep a Changelog，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)；仓库地址 <https://github.com/71-MengYi/RecordMyLearning>。安装包见各版本 GitHub Release 附件 `release/record-my-learning-X.Y.Z.zip`。
 
-## [未发布] - 2026-12-28
+## [1.5.0] - 2026-12-30
 
-记录范围选择器：可通过胶囊式拓展名选择器与可展开的文件夹树决定哪些文件进入记录。版本号仍为 v1.4.0（未升版本、未重新打包 `release/`）。
+v1.5.0 汇总 v1.4.0 之后的改动：新增**记录范围选择器**（拓展名胶囊与文件夹树）与**左侧 Ribbon 直接打开回顾视图**按钮；修复回顾视图悬浮提示重复/位置错位，以及 Obsidian 1.16.2 下记录范围选择器弹窗关闭按钮重复、底部操作栏被裁的问题。
 
 ### Added
+- **回顾视图 Ribbon 入口**：左侧功能区保留历史图标（打开/聚焦记录面板），新增日历图标（`calendar-days`）按钮，提示「打开回顾」，点击直接在主工作区打开/聚焦只读回顾视图，与命令「打开回顾」同效；不新增命令，当前仍为 7 个命令。
 - **记录范围设置分区**：在 Obsidian 原生设置 → 第三方插件 → Record My Learning 中新增「记录范围」分区，位于「记录位置与周期笔记」之后；包含「拓展名」「文件夹」两张摘要卡与「设置拓展名」「打开文件夹树」两个入口。旧版折叠的「高级：排除目录」文本框移除，已有 `excludedFolders` 自动迁移为已排除文件夹。
 - **拓展名选择器**：从 Obsidian `Modal` 打开，自动读取当前仓库全部文件的拓展名；胶囊按内容自然换行（非等宽网格）；绿色=包含、红色=排除，单击切换；新出现且未配置的拓展名默认排除并显示「新」标记；文件删空后已保存的拓展名以 0 文件状态保留；支持搜索与空态。初始仅包含 `.md`，其余现有拓展名默认排除。
 - **文件夹文件树**：选择器可切换「文件夹」页签；显示当前仓库文件夹/文件树、空文件夹与记录根目录自动排除徽标。单击文件夹行只展开/收起（支持键盘 Enter/Space 与全部展开/收起）；鼠标悬浮/键盘聚焦时行尾出现红色「排除」胶囊，点击切换「排除 / 已排除」。父文件夹排除后整行红色，其下所有子文件夹与文件变淡并继承排除，不为子级提供单独排除按钮；已保存但当前不存在的排除路径仍会保留。**文件夹只做排除，默认全部包含，不做子级反向包含**。
@@ -19,16 +20,37 @@ Record My Learning 的版本变更记录。格式参考 Keep a Changelog，版�
 - **基线、事件与二进制保护**：`main.ts` 在布局就绪、保存记录范围与外部设置变更后为非 `.md` 的已包含文件建立文本基线；`file-open` / `create` / `modify` / `delete` / `rename` 事件按新范围工作；对当前活动文件的 `modify` 记为本地编辑。已知二进制扩展（图片、PDF、音频视频、压缩包、Office 等）和文本嗅探发现 NUL / 大量替换字符或控制字符的内容不会生成 diff；选择器与设置说明均标注按文本内容记录。`.md` 仍保持打开时建立基线的原有行为。
 - **选择器弹窗样式**：新增 `.ncl-scope-modal` / `.ncl-scope-*` 样式（`src/ui/styles/modals.css` 追加）与设置页 `.ncl-settings-scope-*` 样式（`src/ui/styles/settings.css` 追加），并同步整合进根 `styles.css`；支持 Obsidian 主题变量、窄屏与减少动画。
 
+### Fixed
+- **回顾视图悬浮提示重复与位置错位（2026-12-30）**：Obsidian 会为所有带 `[aria-label]` 的元素显示圆角提示，原生 `title` 又会额外弹出浏览器方框提示，而卡片/月份区块等容器上的 `aria-label` 会把提示定位到容器底部。现统一只保留 Obsidian 圆角提示：移除天格、月份标题、顶部翻页/今天、来源笔记筛选、记录时间/来源笔记、统计药丸、筛选芯片关闭与搜索清除等元素上重复的 `title`；把用户确认保留的月份条数、图例色块、底部统计口径、来源路径、回退/合并徽标、比例条提示统一改为 `aria-label`（圆角样式）；移除活跃记录卡片、月份区块、周/月/年网格、图例容器、时间线日期分组、记录卡片、筛选摘要、侧栏/结果区等容器空白处会导致错位或大范围弹出的 `aria-label`（记录卡片改用 `aria-describedby` + 隐藏说明保留读屏语义）；去掉顶部范围标签与文字重复的 `title`。保留月份标题、顶部视图切换与导航、月份条数与图例色块、底部统计口径、记录详情与统计等提示。
+- **Obsidian 1.16.2 弹窗出现两个关闭按钮**：真实 Obsidian 1.16.2 的内置关闭按钮类名由旧版 `.modal-close-button` 改为 `.modal-header-button`（外层新增 `.modal-header`），旧隐藏规则未覆盖。现同时隐藏 `.modal-header`、`.modal-title`、`.modal-header-button`、`.modal-close-button`，只保留选择器自己的关闭按钮（`src/ui/styles/modals.css` 与根 `styles.css` 同步）。
+- **文件夹页签排除文件夹后底部「取消 / 保存」消失**：Obsidian 默认 `.modal` 最大高度为 `85vh`，用户 900×699 窗口中约 594px；文件夹页签设计的 708px 内容超出后被裁切，底部操作栏落在可视区外。现由选择器自行控制视口内高度（覆盖原生 modal 的 `max-height`），`.modal-content` 改为可收缩的纵向 flex，桌面端文件夹树改为 `flex: 1 1 auto` 在面板内伸缩滚动，底部操作栏保持固定可见；窄屏布局不变。
+
 ### Tests / Verification（2026-12-28 实际执行）
 - 类型检查：`tsc --noEmit` 0 错误。
 - 自动化测试：**16 个测试文件、340 个用例全部通过**（`vitest run --pool=threads`）。新增 `tests/extensions.test.ts`（5）、`tests/scope.test.ts`（14）；`tests/ledger.test.ts` 增至 60；`tests/settings-model.test.ts` 16、`tests/settings-merge.test.ts` 10、`tests/paths.test.ts` 10、`tests/render.test.ts` 19，其余文件数不变。
 - 临时 Chromium 夹具（实际 `src/ui/scope-modal.ts` + 生产 `styles.css` + mock Obsidian `Modal`/`setIcon`/DOM helper）：20 项检查通过（拓展名切换、保存返回完整互斥数组、文件夹展开/继承/悬浮胶囊/排除保存）；**模拟环境，不等同真实 Obsidian 实机**。交付的高保真预览原型另有 94 项交互检查（非插件源码）。
-- 构建：`dist/main.js` 已按当前源码重建，**317,866 字节**（banner 仍 `record-my-learning v1.4.0`，UTF-8 无 BOM + CRLF）。`release/` 未重建（仍是已发布 v1.4.0 旧包，不含本次功能）。
+- 构建（当时未发布阶段）：`dist/main.js` 已按当前源码重建，**317,866 字节**（banner 仍 `record-my-learning v1.4.0`，UTF-8 无 BOM + CRLF）。`release/` 当时未重建；最终 v1.5.0 产物见下方 2026-12-30 最终构建/打包记录。
+
+### Tests / Verification（2026-12-30 实际执行）
+- 类型检查：`tsc --noEmit` 0 错误。
+- 自动化测试：**16 个测试文件、340 个用例全部通过**（`vitest run --pool=threads`）。
+- 构建（悬浮提示修正阶段）：本沙箱 `node esbuild.config.mjs production` 仍因 esbuild JS API `spawn EPERM` 受限，改用同版本 `node_modules/@esbuild/win32-x64/esbuild.exe` CLI 按 `esbuild.config.mjs` 同一生产配置构建；`dist/main.js` 当时重建为 **316,338 字节**（banner `record-my-learning v1.4.0`，UTF-8 无 BOM + CRLF）；最终 v1.5.0 产物见下。
+- 真实 Obsidian 实机自测（**Agent 自建隔离测试仓库 + 独立 `--user-data-dir` + 真实 Obsidian 1.15.0 + CDP 真实鼠标事件**，1024×800）：在 `.tmp` 测试仓库准备示例笔记与 `变更记录/2026-11.md`、`2026-12.md`（3 条记录）并用当前 `dist/main.js` 加载插件；先点击信任并启用插件，打开回顾视图，逐项验证 **34/34 通过**：年/月/周视图天格悬浮只有 1 个 Obsidian 圆角 `.tooltip` 且文本匹配 `aria-label`（无原生 `title` 属性）；「活跃记录」标题、范围标签、月份空白区与图例标签无提示；月份标题、月份条数、图例色块、底部统计口径、上一年/下一年/今天、模式切换、记录时间/路径/统计药丸提示均保留；记录卡片使用 `aria-describedby` 且说明文本存在；截图确认年视图单提示。测试后已关闭隔离实例并清理 `.tmp` 临时目录；用户原 Obsidian 进程未受影响。**结论：不再把基础实机验证交给用户；自测流程已写入 AGENTS.md『真实 Obsidian 自测规则』与 memory/obsidian-smoke-testing.md。**
+
+### Tests / Verification（2026-12-30 v1.5.0 最终执行）
+- 类型检查：`tsc --noEmit` 0 错误。
+- 自动化测试：**16 个测试文件、340 个用例全部通过**（`vitest run --pool=threads`）。
+- 构建：banner 更新为 `record-my-learning v1.5.0`，用同版本 esbuild CLI 生产构建并 normalize-eol；`dist/main.js` **316,591 字节**（UTF-8 无 BOM + CRLF）。
+- 打包：`scripts/package.mjs` 生成 `release/record-my-learning-1.5.0.zip`（**12 个条目、450,505 字节**，SHA-256 `6870ce7e8f763ca0f8e860d69910089aca65b2f73c5a727918bae92dd756a912`）与 `release/SHA256SUMS.txt`；`release/record-my-learning/` 与 zip 条目一致（main.js 316,591 字节、manifest.json version 1.5.0、styles.css、README、LICENSE、3 张旧 png 与 4 份 docs），SHA256SUMS 四项重算匹配。
+- 真实 Obsidian 实机自测：回顾视图悬浮提示修正已在自建隔离测试仓库 + 真实 Obsidian 1.15.0 中通过 **34/34**（CDP 真实鼠标事件 + DOM 属性/提示数量文本位置核对 + 截图）。**新增的回顾 Ribbon 按钮按用户 2026-12-30 指示「不用测试了，提交新版本」未再执行真实 Obsidian 点击测试**；其回调直接复用已验证的 `openReviewView()` 命令逻辑与 `addRibbonIcon` API，仅做类型检查与构建验证。
 
 ### 已知未验收 / 说明
-- 真实 Obsidian 1.15 实机复验（设置页「记录范围」、真实 `Modal` 外观/焦点/键盘、Canvas/Excalidraw 等非 Markdown 文件实际追踪、Obsidian Sync 对外部设置与新增范围的实机行为）尚未执行。
+- 真实 Obsidian 1.16.2 实机由用户截图确认并暴露了两处弹窗问题（双关闭按钮、文件夹页签底部操作栏被裁），已按真实 1.16.2 的 Modal DOM/CSS 修复并在临时 Chromium 夹具复测（见 `docs/guide.md` 验证记录）；仍需用户在真实 Obsidian 中刷新插件后复核外观与交互。完整实机复验（设置页「记录范围」、真实 `Modal` 焦点/键盘、Canvas/Excalidraw 等非 Markdown 文件实际追踪、Obsidian Sync 对外部设置与新增范围的实机行为、新增 Ribbon 入口点击）尚未执行。
 - 选中扩展名只对文本类文件生成字符级 diff；二进制文件即使被包含也不会产生记录。非 Markdown 文件首次纳入范围时由主进程建立文本基线，并在文件打开/创建时继续维护；处于非活动状态的外部写入仍按既有外部变化策略处理（不记录为本地编辑）。
-- 本次未升版本号；改动已提交到本地 `main` 分支，但尚未打 tag、推送或打包发布；`release/`、`docs/images/` 旧图未更新。
+- 本次发布将版本号升至 **v1.5.0**，重建 `dist/main.js` 与 `release/record-my-learning-1.5.0.zip`；`docs/images/` 仍为 v1.2 旧图，未重拍。
+
+### 发布状态
+- v1.5.0 由 root 提交到 `main`、打 annotated tag `v1.5.0`、推送 `main` 与 tag，并在 GitHub Release 上传 `release/record-my-learning-1.5.0.zip`（450,505 字节，SHA-256 `6870ce7e8f763ca0f8e860d69910089aca65b2f73c5a727918bae92dd756a912`）；`dist/` 与 `release/` 不入 git，由 GitHub Release 分发。
 
 ## [1.4.0] - 2026-12-25
 

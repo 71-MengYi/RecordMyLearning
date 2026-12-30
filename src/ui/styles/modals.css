@@ -940,6 +940,9 @@
   --ncl-scope-on-state: #ffffff;
   width: min(840px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
+  /* The selector owns its viewport-aware height via .ncl-scope-root. Do not
+     let Obsidian's default 85vh modal cap clip the footer off-screen. */
+  max-height: none;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--ncl-border, var(--background-modifier-border, #d0d7de));
@@ -949,12 +952,18 @@
   box-shadow: var(--shadow-l, 0 24px 60px rgba(0, 0, 0, 0.32));
 }
 
+.ncl-scope-modal .modal-header,
 .ncl-scope-modal .modal-title,
+.ncl-scope-modal .modal-header-button,
 .ncl-scope-modal .modal-close-button {
   display: none;
 }
 
 .ncl-scope-modal .modal-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -1657,6 +1666,14 @@
   box-shadow: inset 0 1px 2px rgba(31, 38, 61, 0.025);
   scrollbar-width: thin;
   scrollbar-color: var(--ncl-border-strong, #ced4e0) transparent;
+}
+
+@media (min-width: 701px) {
+  .ncl-scope-modal .ncl-scope-panel.is-folders .ncl-scope-tree {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 140px;
+  }
 }
 
 .ncl-scope-modal .ncl-scope-tree-row {

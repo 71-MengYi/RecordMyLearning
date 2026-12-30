@@ -7,7 +7,7 @@
 <!-- memory-index:begin -->
 | 何时读 | 主题 | 文件 | 更新时间 |
 |---|---|---|---|
-| 当接手本项目、需要确认插件定位/当前版本/作者与交付边界时 | 项目现状与交付边界 | [project-state.md](project-state.md) | 2026-12-28 |
-| 当修改源码/文档/版本号、准备打包发布或交接时 | 发布与文档维护清单 | [release-checklist.md](release-checklist.md) | 2026-12-28 |
-| 当需要真实 Obsidian 验证插件、调试阅读视图或模拟 AI 时 | 隔离 Obsidian 实测与 mock AI 经验 | [obsidian-smoke-testing.md](obsidian-smoke-testing.md) | 2026-12-25 |
+| 当需要真实 Obsidian 验证插件、调试阅读视图或模拟 AI 时 | 隔离 Obsidian 实测与 mock AI 经验 | [obsidian-smoke-testing.md](obsidian-smoke-testing.md) | 2026-12-30 |
+| 当接手本项目、需要确认插件定位/当前版本/作者与交付边界时 | 项目现状与交付边界 | [project-state.md](project-state.md) | 2026-12-30 |
+| 当修改源码/文档/版本号、准备打包发布或交接时 | 发布与文档维护清单 | [release-checklist.md](release-checklist.md) | 2026-12-30 |
 <!-- memory-index:end -->
