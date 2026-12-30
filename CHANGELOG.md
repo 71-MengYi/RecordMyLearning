@@ -2,6 +2,20 @@
 
 Record My Learning 的版本变更记录。格式参考 Keep a Changelog，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)；仓库地址 <https://github.com/71-MengYi/RecordMyLearning>。安装包见各版本 GitHub Release 附件 `release/record-my-learning-X.Y.Z.zip`。
 
+## [Unreleased] - 2026-12-30
+
+### Added
+- **时间线记录右键删除**：回顾视图时间线卡片支持右键菜单「删除记录」；确认后调用 `LedgerService.deleteRecord` 从对应压缩月片永久移除该条记录。只删指定 `record.id`，来源笔记、本地待记录、其它记录与冲突副本均不改动；写入前做稳定性等待、读取最新月片合并外部记录，写入后回读校验目标已移除且其余记录完整，并刷新 `targets.json` 哈希与清除同目标冲突态；删除最后一条时保留合法空月片，后续记录不会误报 `target-missing`。旧 Markdown 回退记录无存储 id，菜单项禁用并标明只读。`ParsedRecordLine` 增加可选 `storedId`，`RecordTimelineItem` 增加 `storedRecordId`；`ReviewViewHost` 增加可选 `deleteRecord`，`main.ts#requestDeleteRecord` 用现有 `ConfirmModal` 二次确认。
+- **复合拓展名识别**：`src/core/extensions.ts` 新增 `COMPOUND_EXTENSIONS`（`.mtn.md`、`.excalidraw.md`、`.tar.gz` 等），`extensionFromPath` 优先匹配最长已知复合后缀，普通多点文件名仍取最后一段（如 `2026.01.01.md` → `.md`）；`normalizeExtension` 保留多段 token；`isExtensionIncluded` 支持第三个 `excludedExtensions` 参数并按最长后缀匹配，显式排除 `.mtn.md` 优先于包含 `.md`；`buildExtensionScopeEntries` 让未显式配置的复合拓展名继承父级（`.md`）状态而不标「新」；`isLikelyBinaryExtension` 递归检查复合后缀；`collectScopeVaultSnapshot` 接收已保存的已知复合 token；范围选择器说明文案补充复合拓展名。
+
+### Tests / Verification（2026-12-30 实际执行）
+- `tsc --noEmit` 0 错误；**18 个测试文件、322 个用例全部通过**（`vitest run --pool=threads`）：extensions 7、scope 16、paths 11、monthly-note 38、record-history 30、ledger 32、ledger-sync 6、render 19、settings-model 16、settings-merge 10、panel-model 31、reading-model 28、record-merge 23、ai 16、diff 12、scheduler 7、record-store 9、record-storage-ledger 11。
+- 真实 Obsidian 1.15.0 隔离自测（`.tmp/ncl-selftest` + 独立 `--user-data-dir` + CDP 真实鼠标事件）：范围选择器列出 `.mtn.md` / `.excalidraw.md` 独立胶囊并继承 `.md` 包含状态；切换排除 `.mtn.md` 保存后 `data.json` 正确写入 `includedExtensions`/`excludedExtensions`；运行期修改被包含的 `.excalidraw.md` 生成 pending、被排除的 `.mtn.md` 不生成 pending；回顾卡片真实右键菜单出现「删除记录」，点击弹出确认弹窗，确认后时间线由 2 条刷新为 1 条，月片只保留另一条 id，来源笔记未改动。测试实例已关闭并清理临时目录。
+- 构建：`dist/main.js` 使用同版本 esbuild CLI 生产构建并 normalize-eol，当前 **358,879 字节**（banner `record-my-learning v2.0.0`，UTF-8 无 BOM + CRLF）；`release/` 仍是此前本地打包产物，本次未重新打包。
+
+### Known / Not Verified
+- 真实双端 Obsidian Sync（`docs/PLAN.md` §8.6 SY-1–SY-11）仍未执行，D5 发布门槛未关闭；真实第三方 AI、移动端、Obsidian 1.6.0 最低版本实机与视觉矩阵未验证。
+
 ## [2.0.0] - 2026-12-30
 
 破坏性存储变更：记录从 Markdown 月记 `YYYY-MM.md` 改为按月 gzip 压缩 JSON 同步月片 `YYYY-MM.ncl.json.gz`。记录仅作为同步与回顾数据存在，不再在 Obsidian 中产生出链、反向链接或图谱连接；需要原生 Markdown 时改为导出到仓库外。

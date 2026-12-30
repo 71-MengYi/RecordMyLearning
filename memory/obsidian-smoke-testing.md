@@ -3,7 +3,7 @@ title: 隔离 Obsidian 实测与 mock AI 经验
 when: 当需要真实 Obsidian 验证插件、调试阅读视图或模拟 AI 时
 tags: [测试, Obsidian, 环境坑]
 updated: 2026-12-30
-source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真实使用热修；v1.4.0 固定月度记录发布整理；2026-12-30 回顾视图悬浮提示自建隔离测试仓库实机自测 34/34 与自测规则
+source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真实使用热修；v1.4.0 固定月度记录发布整理；2026-12-30 回顾视图悬浮提示自建隔离测试仓库实机自测 34/34 与自测规则；2026-12-30 复合拓展名范围选择器与右键删除自测
 ---
 
 ## v2.0.0 实测经验（2026-12-30）
@@ -11,6 +11,7 @@ source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真�
 - **Obsidian 1.15 的 Modal/Settings 打开在独立 `about:blank` page target**（标题可能显示“设置 - vault”），CDP 先在 `http://127.0.0.1:9341/json/list` 查找新的 about:blank target 再操作 `.modal`；不能在主窗口 DOM 中找弹窗。导出弹窗找到后默认目录、范围单选、仓库内路径错误提示、仓库外导出均可在该 target 用 `Runtime.evaluate` 驱动验证。
 - **不要把 `import("node:path")` 打进插件 bundle 供 Obsidian 桌面运行时使用**：会报 `Failed to fetch dynamically imported module: node:path`；改用 `(window as any).require("path")`、`require("fs/promises")`、`require("os")`，并用 `FileSystemAdapter.getBasePath()` 判断桌面路径；移动端无 base path 时提示仅桌面端导出。
 - 验证点：旧 `YYYY-MM.md` 自动迁移+归档；回顾从月片显示 2 条记录且无“打开记录笔记”按钮；短摘要卡片点击无动作、长摘要卡片点击展开/再次点击收起、active file 不变化；导出默认仓库外路径、仓库内目录被拒绝并保留弹窗、仓库外导出文件内容为 `## YYYY-MM-DD` + 单行记录；重启后归档不产生链接。测试结束用 `Browser.close` 关闭隔离实例并清理 `.tmp/obsidian-smoke`。
+- **2026-12-30 增量自测经验**：① 在独立 user-data-dir + 真实 Obsidian 1.15.0 + CDP 真实鼠标事件下，`openSettings()` 打开的设置 Modal 位于独立 `about:blank` 页面，但点击「设置拓展名」后 `RecordScopeModal` 渲染在**主窗口**（`app://obsidian.md`）页面，`ConfirmModal`（删除确认）也在主窗口；查找弹窗时需遍历 `/json/list` 所有 page target 再操作。② 范围选择器实测：仓库放 `普通笔记.md`、`2026.01.01.md`、`思维树/项目.mtn.md`、`画板/图.excalidraw.md`，快照得到 `.md`(2)、`.excalidraw.md`(1)、`.gz`(1，来自根内月片)、`.mtn.md`(1)；`.mtn.md` 与 `.excalidraw.md` 初始继承 `.md` 为包含（`is-include`），点击 `.mtn.md` 胶囊变 `is-exclude`，保存后 `data.json` 为 `includedExtensions:[".excalidraw.md",".md"]`、`excludedExtensions:[".gz",".mtn.md"]`。③ 运行期捕获验证需要 `service.markLocalEdit(path)` 后再 `vault.modify`（否则非活动文件 `modify` 被视作 external 只更新基线不生成 pending）：被包含 `.excalidraw.md` 生成 1 条 pending，被排除 `.mtn.md` 不生成。④ 右键删除：`Input.dispatchMouseEvent` 在卡片中心派发 `mousePressed/mouseReleased button:"right"` 后出现 `.menu`（菜单项 `.menu-item tappable is-warning` 文本「删除记录」）；真实左键点击菜单项后主窗口出现 `.ncl-confirm-modal`，确认按钮为 `.ncl-confirm-confirm`；确认后 `.notice` 显示「已删除记录。」，时间线卡片 2→1，解码 `.ncl.json.gz` 只剩另一条 id，来源笔记内容未变。⑤ 临时目录 `.tmp/ncl-selftest` 已清理；只关闭隔离实例（Browser.close），不动用户已有 Obsidian 进程。
 
 ## 状态
 - **2026-12-30 起执行「Agent 自建隔离测试仓库 + 真实 Obsidian 自测」规则（用户明确要求，已写入 AGENTS.md）**：凡涉及 Obsidian UI/插件运行时行为的改动，Agent 必须在 `.tmp/` 下自建测试仓库与独立 `--user-data-dir`，启动真实 Obsidian 自测，不得把基础实机验证推给用户，也不得用「待用户实机复核」作为默认交付缺口；只有用户账号/真实 vault/真实 Sync 远端/真实 AI 密钥类验收才交用户。本次回顾视图悬浮提示修正已在真实 Obsidian 1.15.0 隔离测试仓库中通过 **34/34**（CDP 真实鼠标事件 + DOM 属性/提示数量文本位置断言 + 截图；测试后已关闭实例并清理 `.tmp`）。**v1.5.0 新增的回顾 Ribbon 按钮按用户 2026-12-30 指示「不用测试了，提交新版本」未再执行真实 Obsidian 点击测试**；v1.5.0 已发布（dist 316,591 字节、zip 450,505 字节）。

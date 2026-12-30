@@ -161,7 +161,11 @@ export function isPathExcludedBySettings(
 export function isExcludedBySettings(path: string, settings: LedgerSettings): boolean {
   const normalized = normalizeVaultPath(path);
   if (isPathExcludedBySettings(normalized, settings)) return true;
-  return !isExtensionIncluded(normalized, settings.includedExtensions);
+  return !isExtensionIncluded(
+    normalized,
+    settings.includedExtensions,
+    settings.excludedExtensions
+  );
 }
 
 export function resolveConflictCopyPath(originalTargetPath: string, timestamp: number): string {

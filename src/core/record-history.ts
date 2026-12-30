@@ -100,6 +100,8 @@ export interface RecordTimelineItem {
   fileName: string;
   lineIndex: number;
   record: ParsedRecordLine;
+  /** Persisted record id in the compressed monthly store, or null for legacy Markdown. */
+  storedRecordId: string | null;
   periodInfo: RecordPeriodInfo;
   /** The `## YYYY-MM-DD` day block this record belongs to. */
   dateKey: string | null;
@@ -632,6 +634,7 @@ function storedRecordToParsed(record: StoredRecord, index: number): ParsedRecord
   const parsed: ParsedRecordLine = {
     lineIndex: index,
     dayKey: record.dayKey,
+    storedId: record.id,
     timeStart: record.timeStart,
     timeEnd: record.timeEnd,
     linkTarget,
@@ -1204,6 +1207,7 @@ function buildItemForRecord(
     fileName: entry.fileName,
     lineIndex: record.lineIndex,
     record,
+    storedRecordId: record.storedId ?? null,
     periodInfo: entry.period,
     dateKey: dayKey,
     isMerged: isMergedRecord(record),

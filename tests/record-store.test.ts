@@ -157,6 +157,11 @@ describe("legacy migration and Markdown export", () => {
     const entry = parseHistoryStore("变更记录/2026-12.ncl.json.gz", migrated as RecordStoreDocument);
     expect(entry.isStore).toBe(true);
     expect(entry.recordCount).toBe(3);
+    expect(entry.recordLines.map((line) => line.storedId)).toEqual([
+      "commit1:0",
+      "commit2:0",
+      "commit3:0"
+    ]);
     expect(entry.period).toMatchObject({ kind: "month", year: 2026, month: 12 });
     const model = buildRecordTimeline([entry], {
       root: "变更记录",
@@ -168,5 +173,10 @@ describe("legacy migration and Markdown export", () => {
     expect(model.activityCounts.get("2026-12-25")).toBe(2);
     expect(model.activityCounts.get("2026-12-26")).toBe(1);
     expect(model.groups[0]?.displayLabel).toBe("2026-12-26 · 周六");
+    expect(model.items.map((item) => item.storedRecordId)).toEqual([
+      "commit3:0",
+      "commit2:0",
+      "commit1:0"
+    ]);
   });
 });

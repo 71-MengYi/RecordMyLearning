@@ -3,15 +3,16 @@ title: 项目现状与交付边界
 when: 当接手本项目、需要确认插件定位/当前版本/作者与交付边界时
 tags: [项目概览, 交付]
 updated: 2026-12-30
-source: 2026-12-25 v1.4.0 发布整理 + 2026-12-28 记录范围选择器实现 + 2026-12-30 回顾视图悬浮提示修正与 v1.5.0 发布（含回顾 Ribbon 入口）
+source: 2026-12-25 v1.4.0 发布整理 + 2026-12-28 记录范围选择器实现 + 2026-12-30 回顾视图悬浮提示修正与 v1.5.0 发布（含回顾 Ribbon 入口）+ 2026-12-30 v2.0.0 复合拓展名与时间线右键删除
 ---
 
 ## v2.0.0 当前实现（2026-12-30，优先于以下历史记录）
 - 记录存储改为按月 gzip 压缩 JSON 同步月片 `<destinationRoot>/YYYY-MM.ncl.json.gz`（`src/core/record-store.ts`，`format="record-my-learning-store"`、`schemaVersion=1`）；不再生成 Markdown 月记，来源引用在 JSON 字段中，不产生 Obsidian 出链/反向链接。
 - 旧 `YYYY-MM.md` 启动自动迁移并归档 `<root>/legacy/YYYY-MM.md.bak`（保留手写内容/原始字节，不自动删除）；主进程调用 `metadataCache.deletePath` 清理归档缓存；旧冲突副本只读不动；回顾在月片缺失时可只读回退旧 md。
 - `LedgerService` 二进制 `VaultIO` 写入、字节哈希 drift 校验、稳定性等待、回读解压校验、幂等；冲突 `merge` 按记录 id 并集，`copy` 写 `YYYY-MM.冲突副本-*.ncl.json.gz`；重命名跟随更新月片引用，失败记 `local/rename-patches.json`。
-- 回顾直接读压缩月片；卡片点击仅长摘要展开/收起，短摘要无动作，移除记录跳转/时间按钮/Enter 打开；保留来源打开按钮。命令 `export-records-markdown` 替换 `open-current-period-note`（仍 7 个命令）；导出弹窗强制仓库外目录、桌面端 `window.require("path"/"fs/promises"/"os")` 写入，默认 `<vault 父目录>/Record My Learning Export`；导出格式与旧月记一致。
-- 设置仍 12 字段；版本元数据 v2.0.0；`tsc --noEmit` 0 错误；**18 个测试文件、313 个用例通过**；真实 Obsidian 1.15.0 隔离自测（迁移、回顾卡片、导出弹窗/目录校验、重启后归档无出链）已通过。真实双端 Sync（D5）未执行；未执行 git commit/push/GitHub Release。
+- 回顾直接读压缩月片；卡片点击仅长摘要展开/收起，短摘要无动作，移除记录跳转/时间按钮/Enter 打开；保留来源打开按钮。**2026-12-30 新增卡片右键菜单「删除记录」**：`ReviewView` `contextmenu` → `Menu` → `ConfirmModal` 二次确认 → `LedgerService.deleteRecord(path, id)`；在互斥锁内读取最新月片、仅移除目标 `StoredRecord.id`、稳定性等待期间外部改写重读合并、回读校验其余记录完整、更新 `targets.json` 哈希并清除同目标冲突，删除最后一条保留合法空月片；不触碰来源笔记/pending/其它记录/副本；旧 `.md` 回退无 `storedRecordId`，菜单项禁用并标明只读。`ParsedRecordLine` 新增可选 `storedId`、`RecordTimelineItem` 新增 `storedRecordId`、`ReviewViewHost` 新增可选 `deleteRecord`。命令 `export-records-markdown` 替换 `open-current-period-note`（仍 7 个命令）；导出弹窗强制仓库外目录、桌面端 `window.require("path"/"fs/promises"/"os")` 写入，默认 `<vault 父目录>/Record My Learning Export`；导出格式与旧月记一致。
+- **复合拓展名（2026-12-30）**：`src/core/extensions.ts` 的 `COMPOUND_EXTENSIONS` 内置 `.mtn.md`、`.excalidraw.md`、`.tar.gz/.bz2/.xz/.zst/.lz/.lzma`；`extensionFromPath` 先匹配最长已知复合后缀，普通多点文件名仍取最后一段（`2026.01.01.md` → `.md`）；`normalizeExtension` 保留多段 token（`*.tar.gz` → `.tar.gz`）；`isExtensionIncluded(path, included, excluded?)` 第三参显式排除优先于父级包含；范围条目对未显式配置的复合拓展名继承父级（如 `.md`）包含状态且不标「新」；`collectScopeVaultSnapshot` 接收设置中已保存的复合 token；`isLikelyBinaryExtension` 逐级检查复合后缀。范围选择器主文案补充复合拓展名说明。
+- 设置仍 12 字段；版本元数据 v2.0.0；`tsc --noEmit` 0 错误；**18 个测试文件、322 个用例通过**（313→322：extensions 7、scope 16、paths 11、record-store 9、record-storage-ledger 11）；真实 Obsidian 1.15.0 隔离自测（迁移、回顾卡片、导出弹窗/目录校验、重启后归档无出链）已通过；2026-12-30 增量真实 Obsidian 1.15.0 自测（`.tmp/ncl-selftest`，已清理）验证 `.mtn.md`/`.excalidraw.md` 独立胶囊与继承、切换排除保存写入 `data.json`、运行期包含 `.excalidraw.md` 捕获与排除 `.mtn.md` 不捕获、卡片真实右键「删除记录」→ 确认弹窗 → 仅删目标并刷新（2 条→1 条，月片只余另一条 id，来源笔记未变）。真实双端 Sync（D5）未执行；未执行 git commit/push/GitHub Release；`dist/main.js` 重建为 358,879 字节，`release/` 仍为此前本地打包产物未重打。
 
 ## 事实
 - 插件：显示名 **Record My Learning**（各单词首字母大写、以空格分隔；与文件夹名不同）；插件 id、安装目录、项目目录、包名、发布目录/zip、命令 id 前缀与视图 id 沿用 **`record-my-learning`**。当前 **v1.5.0**，作者 Meng Yi；旧 id `note-change-ledger`/「笔记变更记录」与历史旧安装目录 `RecordMyLearning/` 已停用。行尾 `%% ncl:… %%`、`ncl-*` CSS 与 SecretStorage id `record-my-learning-api-key` 保留以兼容既有记录格式。

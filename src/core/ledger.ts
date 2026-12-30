@@ -32,6 +32,7 @@ import {
   encodeRecordStore,
   isRecordStoreFilePath,
   mergeRecordStores,
+  parseRecordStoreFileName,
   renameSourceReferences,
   storeContainsCommit,
   type RecordStoreDocument,
@@ -175,6 +176,23 @@ export interface WriteOutcomeFail {
 }
 
 export type WriteOutcome = WriteOutcomeOk | WriteOutcomeFail;
+
+export type DeleteRecordResult =
+  | {
+      ok: true;
+      targetPath: string;
+      removedId: string;
+    }
+  | {
+      ok: false;
+      reason:
+        | "invalid-path"
+        | "not-found"
+        | "unreadable"
+        | "write-failed"
+        | "verify-failed";
+      message: string;
+    };
 
 const LOCAL_EDIT_WINDOW_MS = 10_000;
 
@@ -1573,6 +1591,195 @@ export class LedgerService {
 
   async resolveConflict(mode: "merge" | "copy"): Promise<CommitResult> {
     return this.commitAll({ trigger: "manual", resolution: mode });
+  }
+
+  /**
+   * Permanently removes one stored record from its monthly compressed store.
+   * Only the selected record is removed: other records, pending diffs and
+   * source notes are untouched. The target hash is refreshed after the
+   * verified write so later commits do not treat the deletion as external drift.
+   */
+  async deleteRecord(targetPath: string, recordId: string): Promise<DeleteRecordResult> {
+    return this.mutex.runExclusive(async () => {
+      const normalizedPath = normalizeVaultPath(targetPath);
+      const id = typeof recordId === "string" ? recordId.trim() : "";
+      if (!id) {
+        return {
+          ok: false,
+          reason: "invalid-path",
+          message: "记录标识无效，未删除任何内容。"
+        };
+      }
+      const root = normalizeVaultPath(this.getSettings().destinationRoot);
+      const slash = normalizedPath.lastIndexOf("/");
+      const fileName = slash >= 0 ? normalizedPath.slice(slash + 1) : normalizedPath;
+      const monthInfo = parseRecordStoreFileName(fileName);
+      if (!root || !monthInfo || normalizedPath !== `${root}/${fileName}`) {
+        return {
+          ok: false,
+          reason: "invalid-path",
+          message: "只能删除记录根目录直属的压缩月片中的记录，未删除任何内容。"
+        };
+      }
+      const month = monthInfo.month;
+
+      let currentBytes: Uint8Array;
+      let currentDoc: RecordStoreDocument;
+      try {
+        if (!(await this.vault.exists(normalizedPath))) {
+          return {
+            ok: false,
+            reason: "not-found",
+            message: "记录月片已不存在，可能已被移动或删除。"
+          };
+        }
+        currentBytes = await this.vault.readBytes(normalizedPath);
+        currentDoc = decodeRecordStore(currentBytes, month);
+      } catch (error) {
+        return {
+          ok: false,
+          reason: "unreadable",
+          message: `无法读取记录月片「${normalizedPath}」：${errorText(error)}`
+        };
+      }
+      if (!currentDoc.records.some((record) => record.id === id)) {
+        return {
+          ok: false,
+          reason: "not-found",
+          message: "这条记录已不存在，可能已被删除。"
+        };
+      }
+
+      // Guard against a sync write landing between the read and the rewrite:
+      // if the file changes during the stability delay, restart from the latest
+      // contents so external records are never dropped by this deletion.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (attempt > 0) {
+          try {
+            if (!(await this.vault.exists(normalizedPath))) {
+              return {
+                ok: false,
+                reason: "not-found",
+                message: "记录月片在删除前消失或被移动，未删除记录。"
+              };
+            }
+            currentBytes = await this.vault.readBytes(normalizedPath);
+            currentDoc = decodeRecordStore(currentBytes, month);
+          } catch (error) {
+            return {
+              ok: false,
+              reason: "unreadable",
+              message: `无法读取记录月片「${normalizedPath}」：${errorText(error)}`
+            };
+          }
+          if (!currentDoc.records.some((record) => record.id === id)) {
+            return {
+              ok: false,
+              reason: "not-found",
+              message: "这条记录已不存在，可能已被删除。"
+            };
+          }
+        }
+        if (this.stabilityDelayMs > 0) await sleep(this.stabilityDelayMs);
+        let againBytes: Uint8Array | null = null;
+        try {
+          if (await this.vault.exists(normalizedPath)) {
+            againBytes = await this.vault.readBytes(normalizedPath);
+          }
+        } catch {
+          againBytes = null;
+        }
+        if (againBytes === null) {
+          return {
+            ok: false,
+            reason: "not-found",
+            message: "记录月片在删除前消失或被移动，未删除记录。"
+          };
+        }
+        if (hashBytes(againBytes) !== hashBytes(currentBytes)) {
+          currentBytes = againBytes;
+          try {
+            currentDoc = decodeRecordStore(againBytes, month);
+          } catch (error) {
+            return {
+              ok: false,
+              reason: "unreadable",
+              message: `无法读取记录月片「${normalizedPath}」：${errorText(error)}`
+            };
+          }
+          continue;
+        }
+
+        const remaining = currentDoc.records.filter((record) => record.id !== id);
+        let nextBytes: Uint8Array;
+        try {
+          nextBytes = encodeRecordStore({
+            ...currentDoc,
+            updatedAt: Math.max(this.now(), currentDoc.updatedAt),
+            records: remaining
+          });
+        } catch (error) {
+          return {
+            ok: false,
+            reason: "write-failed",
+            message: `编码记录月片「${normalizedPath}」失败：${errorText(error)}`
+          };
+        }
+        try {
+          await this.vault.modifyBytes(normalizedPath, nextBytes);
+        } catch (error) {
+          return {
+            ok: false,
+            reason: "write-failed",
+            message: `写入记录月片「${normalizedPath}」失败：${errorText(error)}`
+          };
+        }
+        if (this.verifyDelayMs > 0) await sleep(this.verifyDelayMs);
+
+        let postBytes: Uint8Array;
+        try {
+          if (!(await this.vault.exists(normalizedPath))) {
+            throw new Error("记录月片不存在");
+          }
+          postBytes = await this.vault.readBytes(normalizedPath);
+          const postDoc = decodeRecordStore(postBytes, month);
+          if (postDoc.records.some((record) => record.id === id)) {
+            throw new Error("目标记录仍然存在");
+          }
+          if (postDoc.records.length !== remaining.length) {
+            throw new Error("回读记录数量与预期不一致");
+          }
+          const postIds = new Set(postDoc.records.map((record) => record.id));
+          if (remaining.some((record) => !postIds.has(record.id))) {
+            throw new Error("回读缺少其它记录");
+          }
+        } catch (error) {
+          return {
+            ok: false,
+            reason: "verify-failed",
+            message: `写入后回读校验失败：${errorText(error)}。请刷新后重试。`
+          };
+        }
+
+        const previous = this.targets[normalizedPath];
+        this.targets[normalizedPath] = {
+          lastHash: hashBytes(postBytes),
+          lastCommitAt: this.now(),
+          ...(previous?.lastCommitId ? { lastCommitId: previous.lastCommitId } : {})
+        };
+        await this.saveTargetsSafe();
+        if (this.lastConflict?.targetPath === normalizedPath) {
+          this.lastConflict = null;
+        }
+        this.notifyChanged();
+        return { ok: true, targetPath: normalizedPath, removedId: id };
+      }
+      return {
+        ok: false,
+        reason: "write-failed",
+        message: "记录月片正在被其它操作修改，本次未删除记录，请稍后重试。"
+      };
+    });
   }
 
   /**

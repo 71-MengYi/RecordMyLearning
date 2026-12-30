@@ -870,7 +870,10 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     let snapshot: ScopeVaultSnapshot = { extensions: [], tree: [] };
     let snapshotError = "";
     try {
-      snapshot = collectScopeVaultSnapshot(this.app);
+      snapshot = collectScopeVaultSnapshot(this.app, [
+        ...this.plugin.settings.includedExtensions,
+        ...this.plugin.settings.excludedExtensions
+      ]);
     } catch (error) {
       snapshotError = error instanceof Error ? error.message : String(error);
     }
@@ -1077,7 +1080,10 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
   private openScopeSelector(tab: ScopeTab): void {
     let snapshot: ScopeVaultSnapshot;
     try {
-      snapshot = collectScopeVaultSnapshot(this.app);
+      snapshot = collectScopeVaultSnapshot(this.app, [
+        ...this.plugin.settings.includedExtensions,
+        ...this.plugin.settings.excludedExtensions
+      ]);
     } catch (error) {
       new Notice(
         `无法读取仓库文件列表：${error instanceof Error ? error.message : String(error)}`,

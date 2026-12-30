@@ -119,7 +119,17 @@ export function isLikelyBinaryExtension(extensionOrPath: string): boolean {
   const extension = extensionOrPath.includes("/") || extensionOrPath.includes("\\")
     ? extensionFromPath(extensionOrPath)
     : normalizeExtension(extensionOrPath);
-  return extension !== "" && BINARY_EXTENSIONS.has(extension);
+  if (!extension) return false;
+  // Check the full compound token first, then its shorter trailing suffixes
+  // (for example ".tar.gz" falls back to ".gz").
+  let candidate = extension;
+  while (candidate) {
+    if (BINARY_EXTENSIONS.has(candidate)) return true;
+    const nextDot = candidate.indexOf(".", 1);
+    if (nextDot < 0) break;
+    candidate = candidate.slice(nextDot);
+  }
+  return false;
 }
 
 /**
@@ -165,7 +175,10 @@ function sortTree(nodes: ScopeTreeNode[]): void {
  * listing. System folders (.obsidian/.trash) are omitted; empty folders and
  * root-level files are preserved, and folders sort before files.
  */
-export function buildVaultScopeTree(entries: readonly ScopeVaultEntry[]): ScopeTreeNode[] {
+export function buildVaultScopeTree(
+  entries: readonly ScopeVaultEntry[],
+  knownExtensions: readonly string[] = []
+): ScopeTreeNode[] {
   const root: ScopeFolderNode = { kind: "folder", name: "", path: "", children: [] };
   const folders = new Map<string, ScopeFolderNode>([["", root]]);
   const files = new Set<string>();
@@ -205,7 +218,7 @@ export function buildVaultScopeTree(entries: readonly ScopeVaultEntry[]): ScopeT
       kind: "file",
       name: slash >= 0 ? normalized.slice(slash + 1) : normalized,
       path: normalized,
-      extension: extensionFromPath(normalized)
+      extension: extensionFromPath(normalized, knownExtensions)
     });
   }
 
@@ -215,7 +228,8 @@ export function buildVaultScopeTree(entries: readonly ScopeVaultEntry[]): ScopeT
 
 /** Builds a complete vault snapshot from flat file/folder entries. */
 export function createScopeVaultSnapshot(
-  entries: readonly ScopeVaultEntry[]
+  entries: readonly ScopeVaultEntry[],
+  knownExtensions: readonly string[] = []
 ): ScopeVaultSnapshot {
   const visibleEntries = entries.filter((entry) => {
     const normalized = normalizeVaultPath(entry.path);
@@ -226,8 +240,8 @@ export function createScopeVaultSnapshot(
     .filter((entry) => entry.kind === "file")
     .map((entry) => entry.path);
   return {
-    extensions: countExtensionsFromPaths(filePaths),
-    tree: buildVaultScopeTree(visibleEntries)
+    extensions: countExtensionsFromPaths(filePaths, knownExtensions),
+    tree: buildVaultScopeTree(visibleEntries, knownExtensions)
   };
 }
 
@@ -266,12 +280,21 @@ export function buildExtensionScopeEntries(
     if (seen.has(extension)) continue;
     seen.add(extension);
     const count = countByExtension.get(extension) ?? 0;
-    const included = includedSet.has(extension);
+    const explicitIncluded = includedSet.has(extension);
+    const explicitExcluded = excludedSet.has(extension);
+    const inherited = explicitIncluded || explicitExcluded
+      ? null
+      : resolveInheritedExtensionState(extension, includedSet, excludedSet);
+    const included = explicitIncluded || inherited === true;
     entries.push({
       extension,
       count,
       included,
-      isNew: count > 0 && !included && !excludedSet.has(extension)
+      isNew:
+        count > 0 &&
+        !included &&
+        !explicitExcluded &&
+        inherited === null
     });
   }
 
@@ -287,6 +310,27 @@ export function buildExtensionScopeEntries(
     });
   }
   return entries;
+}
+
+/**
+ * Compound extensions inherit the decision of their shorter parent suffix
+ * (".mtn.md" -> ".md") unless they were explicitly saved. This keeps existing
+ * ".md"-included setups tracking compound Markdown notes after the parser
+ * starts listing them as distinct extensions.
+ */
+function resolveInheritedExtensionState(
+  extension: string,
+  includedSet: ReadonlySet<string>,
+  excludedSet: ReadonlySet<string>
+): boolean | null {
+  let current = extension;
+  while (true) {
+    const nextDot = current.indexOf(".", 1);
+    if (nextDot < 0) return null;
+    current = current.slice(nextDot);
+    if (includedSet.has(current)) return true;
+    if (excludedSet.has(current)) return false;
+  }
 }
 
 export function countExtensionScope(

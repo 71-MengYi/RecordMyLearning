@@ -87,6 +87,8 @@ v2.0.0 将记录改为 `<记录根目录>/YYYY-MM.ncl.json.gz`：
 - 缓存键 `path|mtime|size`；失败计入读失败提示并从 UI 排除该月片，不展示半截数据。
 - `parseHistoryStore` 由 `StoredRecord` 生成 `ParsedRecordLine`（`dayKey` 直接取字段，摘要 kind/label 按来源映射，sealed 取 `sealedMode !== "none"`），复用既有时间线、活跃计数、统计、筛选与排序。
 - 卡片：移除 `tabIndex`、Enter/Space 打开记录与时间按钮点击；`article` 点击空白处在摘要被截断或已展开时切换展开/收起（`toggleSummaryCard`），否则无动作；`syncSummaryClamps` 维护 `.ncl-record-card--expandable` 与按钮可见性，仅可展开卡片显示可点击态；`展开/收起` 按钮仍键盘可达。来源打开按钮保留。
+- **记录删除**：`parseHistoryStore` 把 `StoredRecord.id` 带入 `ParsedRecordLine.storedId` → `RecordTimelineItem.storedRecordId`；卡片 `contextmenu` 用 Obsidian `Menu` 显示「删除记录」（旧 Markdown 回退无 `storedRecordId` 时禁用并标明只读）。`ReviewViewHost.deleteRecord` 只传 `{ targetPath, recordId, sourceDisplayName, timeLabel, dayKey }`；`main.ts#requestDeleteRecord` 用 `ConfirmModal` 二次确认并调用 `LedgerService.deleteRecord(targetPath, recordId)`。
+- `LedgerService.deleteRecord` 在互斥锁内校验路径位于配置的记录根目录直属、文件名是合法非副本 `YYYY-MM.ncl.json.gz`，读取最新月片并仅过滤指定 `record.id`；稳定性等待期间若月片被外部改写则重新读取最新内容合并（保留外部新增记录），编码后 `modifyBytes` 并回读解压校验目标已消失、其余记录数量与 id 完整；成功后更新 `targets[path].lastHash` 并保存，清除同目标冲突态，通知变更。删除最后一条记录时保留合法的空月片文件，避免下次提交触发 `target-missing`。不触碰来源笔记、pending、其它记录或冲突副本。失败返回 `invalid-path | not-found | unreadable | write-failed | verify-failed` 且不静默丢数据。
 - 回顾头部/空状态“打开今日记录”改为“导出记录”；分组头“打开记录笔记”移除；`ReviewViewHost` 不再暴露打开记录月片，改为 `openExport(scope)`。
 
 ## 8. 界面、命令与设置调整
@@ -94,6 +96,7 @@ v2.0.0 将记录改为 `<记录根目录>/YYYY-MM.ncl.json.gz`：
 - 新增 `src/ui/export-modal.ts#ExportRecordsModal`：范围单选（仅本月/全部）、仓库外目录输入、覆盖复选框、错误就地提示、默认路径；在 Obsidian 1.15 中弹窗位于独立 about:blank 窗口（真实自测时已验证）。
 - `RecordPanelHost.openExportRecords` 打开当前月导出；结果卡片不再有“打开记录/副本笔记”链接，仅显示路径与状态；面板提示更新为压缩同步月片。
 - `settings-tab.ts`：分区标题改为「记录位置与同步存储」，只读预览显示本月/下月 `.ncl.json.gz` 路径与导出格式示例，规则说明更新为压缩 JSON/导出/迁移；同步边界与单文件限制文本更新；设置字段仍 12 个。
+- **复合拓展名范围模型**：`extensions.ts` 新增 `COMPOUND_EXTENSIONS`（`.mtn.md`、`.excalidraw.md` 及常见 `.tar.*`）并允许通过设置中的已知复合 token 扩展；`extensionFromPath` 先匹配最长已知复合后缀，否则回退最后一段（`2026.01.01.md` 仍为 `.md`）。`normalizeExtension` 保留多段 token；`isExtensionIncluded(path, included, excluded)` 按最长后缀匹配，显式排除 `.mtn.md` 优先于包含 `.md`，同一 token 包含优先；`buildExtensionScopeEntries` 对未显式配置的复合拓展名继承父级后缀（`.md`）的包含状态且不标「新」；`isLikelyBinaryExtension` 逐级回退检查复合后缀（`.tar.gz` → `.gz`）。`collectScopeVaultSnapshot(app, knownExtensions)` 接收已保存的复合 token。
 - 命令替换：`open-current-period-note` → `export-records-markdown`（导出记录为 Markdown），命令总数仍 7。
 - 冲突弹窗移除“打开目标笔记”，文案改为记录月片/合并到最新记录；`ConflictModalHost` 移除 `openPath`。
 - 样式：`src/ui/styles/review.css` 与根 `styles.css` 同步移除卡片默认可点击态，新增 `.ncl-record-card--expandable`；`modals.css` 与根 `styles.css` 同步新增 `.ncl-export-*` 样式。
@@ -104,9 +107,10 @@ v2.0.0 将记录改为 `<记录根目录>/YYYY-MM.ncl.json.gz`：
 已执行（2026-12-30）：
 
 - `tsc --noEmit` 0 错误；
-- **18 个测试文件、313 个用例全部通过**（`vitest run --pool=threads`）：
-  - 新增 `tests/record-store.test.ts`（9）：编解码确定性、错误版本/损坏/重复 id、并集、重命名、迁移、导出、历史模型；
-  - 新增 `tests/record-storage-ledger.test.ts`（7）：月片创建/追加/跨月、drift+merge、copy、损坏拒绝、重命名跟随、旧月记迁移归档幂等；
+- **18 个测试文件、322 个用例全部通过**（`vitest run --pool=threads`）：
+  - `tests/extensions.test.ts`（7）、`tests/scope.test.ts`（16）、`tests/paths.test.ts`（11）：复合拓展名提取/归一化/计数、继承与显式排除、范围快照区分 `.mtn.md` / `.excalidraw.md`、二进制复合后缀、路径包含/排除；
+  - `tests/record-store.test.ts`（9）：编解码确定性、错误版本/损坏/重复 id、并集、重命名、迁移、导出、历史模型（含 `storedId` / `storedRecordId`）；
+  - `tests/record-storage-ledger.test.ts`（11）：月片创建/追加/跨月、drift+merge、copy、损坏拒绝、重命名跟随、旧月记迁移归档幂等，以及单条记录删除（保留他条、空月片保持合法、保留外部新增、更新目标哈希使后续提交成功、非法路径/缺失/损坏/写入失败拒绝且字节不变）；
   - 重写 `tests/ledger-sync.test.ts`（6）：月片同步安全（外部记录保留、并发创建、写失败重试、回读覆盖、drift 合并、冲突副本命名与只读）；
   - 其余测试更新路径期望与面板 result 字段（不再有打开记录链接），删除已被替代的旧 Markdown 追加/合并/旧版插入测试。
 - 真实 Obsidian 1.15.0 隔离自测（`.tmp/obsidian-smoke/vault` + 独立 user-data-dir + CDP）：
@@ -115,7 +119,12 @@ v2.0.0 将记录改为 `<记录根目录>/YYYY-MM.ncl.json.gz`：
   - 导出命令打开弹窗（独立 about:blank 窗口），默认目录与范围正确；仓库内目录被拒绝并保留弹窗；仓库外导出 `2026-12.md` 成功且内容为现行格式；
   - 重启后 `metadataCache.resolvedLinks` 中归档路径没有任何出链目标；
   - 测试实例关闭后清理 `.tmp/obsidian-smoke`。
+- 2026-12-30 增量真实 Obsidian 1.15.0 自测（`.tmp/ncl-selftest` + 独立 user-data-dir + CDP 真实鼠标事件，已清理）：
+  - 范围选择器在「设置」弹窗中显示 `.mtn.md` / `.excalidraw.md` / `.md` 独立胶囊且继承为包含；点击 `.mtn.md` 切换为排除并「保存」后 `data.json` 为 `includedExtensions: [".excalidraw.md", ".md"]`、`excludedExtensions: [".gz", ".mtn.md"]`；运行期修改 `.excalidraw.md` 生成 pending，而被排除的 `.mtn.md` 修改不生成 pending；
+  - 回顾时间线卡片真实右键弹出 `.menu` 菜单项「删除记录」（`.is-warning`）；点击弹出确认弹窗；确认后页面提示「已删除记录。」、卡片由 2 条刷新为 1 条，解码月片只剩另一条 id，来源笔记字节未变；
+  - `Modal`（确认框、范围选择器）渲染在主窗口，设置页在独立 about:blank 页面；测试实例关闭并清理 `.tmp/ncl-selftest`。
 - 构建与打包产物见 CHANGELOG / README / memory；最终版本 2.0.0。
+- 当前 `dist/main.js` 已按本次改动重建（358,879 字节，banner 仍 `v2.0.0`）；`release/` 仍是之前本地打包产物，本次未重新打包。
 
 未验证/边界：
 

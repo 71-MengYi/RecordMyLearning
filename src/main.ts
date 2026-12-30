@@ -59,7 +59,12 @@ import {
   type RecordPanelConflictInfo,
   type RecordPanelHost
 } from "./ui/record-panel-view";
-import { REVIEW_VIEW_TYPE, ReviewView, type ReviewViewHost } from "./ui/review-view";
+import {
+  REVIEW_VIEW_TYPE,
+  ReviewView,
+  type RecordDeleteRequest,
+  type ReviewViewHost
+} from "./ui/review-view";
 import {
   ExportRecordsModal,
   type ExportRecordsRequest,
@@ -291,8 +296,37 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       openSourceNote: (path) => this.openSourceNote(path),
       openRecordPanel: () => this.openRecordPanel(),
       openExport: (scope) => this.openExportDialog(scope),
-      openSettings: () => this.openSettings()
+      openSettings: () => this.openSettings(),
+      deleteRecord: (request) => this.requestDeleteRecord(request)
     };
+  }
+
+  /**
+   * Confirms and permanently removes one timeline record from its monthly
+   * compressed store. Source notes, pending diffs and other records stay
+   * untouched; the review view refreshes after the verified write.
+   */
+  private requestDeleteRecord(request: RecordDeleteRequest): void {
+    const source = request.sourceDisplayName.trim() || "该笔记";
+    const when = [request.dayKey ?? "", request.timeLabel]
+      .filter((part) => part.trim().length > 0)
+      .join(" ");
+    new ConfirmModal(this.app, {
+      title: "删除记录",
+      body:
+        `将永久删除${when ? ` ${when} ` : ""}来自「${source}」的这条记录。` +
+        "只会删除这一条记录，不会修改来源笔记、本地待记录或其它记录；操作不可恢复。",
+      confirmText: "删除记录",
+      warning: true,
+      onConfirm: async () => {
+        const result = await this.service.deleteRecord(request.targetPath, request.recordId);
+        if (!result.ok) throw new Error(result.message);
+        new Notice("已删除记录。", 3500);
+        this.refreshReviewViews();
+        this.refreshPanelViews();
+        this.refreshSettingsTabIfOpen();
+      }
+    }).open();
   }
 
   async updateAutoCommitHours(value: number | null): Promise<void> {

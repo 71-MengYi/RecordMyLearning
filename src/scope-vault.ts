@@ -9,7 +9,10 @@ const HIDDEN_ROOT_NAMES = new Set([".obsidian", ".trash"]);
  * snapshot of the vault structure; persisted extension selections are merged
  * later by buildExtensionScopeEntries.
  */
-export function collectScopeVaultSnapshot(app: App): ScopeVaultSnapshot {
+export function collectScopeVaultSnapshot(
+  app: App,
+  knownExtensions: readonly string[] = []
+): ScopeVaultSnapshot {
   const entries: ScopeVaultEntry[] = [];
   for (const abstract of app.vault.getAllLoadedFiles()) {
     if (!(abstract instanceof TFile) && !(abstract instanceof TFolder)) continue;
@@ -22,5 +25,5 @@ export function collectScopeVaultSnapshot(app: App): ScopeVaultSnapshot {
       kind: abstract instanceof TFolder ? "folder" : "file"
     });
   }
-  return createScopeVaultSnapshot(entries);
+  return createScopeVaultSnapshot(entries, knownExtensions);
 }

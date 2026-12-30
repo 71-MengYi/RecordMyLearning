@@ -116,6 +116,61 @@ describe("extension scope entries", () => {
       { extension: ".zip", count: 0, included: false, isNew: false }
     ]);
   });
+
+  it("lists compound extensions separately and inherits the parent .md decision until explicitly saved", () => {
+    const countsWithCompound = [
+      { extension: ".md", count: 2 },
+      { extension: ".mtn.md", count: 1 },
+      { extension: ".excalidraw.md", count: 1 },
+      { extension: ".canvas", count: 1 }
+    ];
+    const inherited = buildExtensionScopeEntries(countsWithCompound, {
+      includedExtensions: [".md"],
+      excludedExtensions: []
+    });
+    expect(inherited.find((entry) => entry.extension === ".mtn.md")).toEqual({
+      extension: ".mtn.md",
+      count: 1,
+      included: true,
+      isNew: false
+    });
+    expect(inherited.find((entry) => entry.extension === ".excalidraw.md")).toEqual({
+      extension: ".excalidraw.md",
+      count: 1,
+      included: true,
+      isNew: false
+    });
+    expect(inherited.find((entry) => entry.extension === ".canvas")).toMatchObject({
+      included: false,
+      isNew: true
+    });
+
+    const excluded = buildExtensionScopeEntries(countsWithCompound, {
+      includedExtensions: [".md"],
+      excludedExtensions: [".mtn.md"]
+    });
+    expect(excluded.find((entry) => entry.extension === ".mtn.md")).toMatchObject({
+      included: false,
+      isNew: false
+    });
+    expect(excluded.find((entry) => entry.extension === ".excalidraw.md")).toMatchObject({
+      included: true,
+      isNew: false
+    });
+
+    const ownDecision = buildExtensionScopeEntries(countsWithCompound, {
+      includedExtensions: [".mtn.md"],
+      excludedExtensions: [".md"]
+    });
+    expect(ownDecision.find((entry) => entry.extension === ".mtn.md")).toMatchObject({
+      included: true,
+      isNew: false
+    });
+    expect(ownDecision.find((entry) => entry.extension === ".md")).toMatchObject({
+      included: false,
+      isNew: false
+    });
+  });
 });
 
 describe("folder tree and exclusion inheritance", () => {
@@ -179,6 +234,23 @@ describe("folder tree and exclusion inheritance", () => {
     expect(snapshot.tree.length).toBeGreaterThan(0);
   });
 
+  it("keeps compound extensions distinct in a vault snapshot", () => {
+    const snapshot = createScopeVaultSnapshot([
+      { path: "思维树/项目.mtn.md", kind: "file" },
+      { path: "画板/图.excalidraw.md", kind: "file" },
+      { path: "笔记/2026.01.01.md", kind: "file" },
+      { path: "笔记/计划.md", kind: "file" }
+    ]);
+    expect(snapshot.extensions).toEqual([
+      { extension: ".md", count: 2 },
+      { extension: ".excalidraw.md", count: 1 },
+      { extension: ".mtn.md", count: 1 }
+    ]);
+    const treeJson = JSON.stringify(snapshot.tree);
+    expect(treeJson).toContain('"extension":".mtn.md"');
+    expect(treeJson).toContain('"extension":".excalidraw.md"');
+  });
+
   it("collapses excluded descendants to their topmost parent and counts inherited items", () => {
     const tree = buildVaultScopeTree(entries);
     const stats = summarizeExcludedFolders(
@@ -218,6 +290,9 @@ describe("text/binary protection helpers", () => {
     expect(isLikelyBinaryExtension("画板.canvas")).toBe(false);
     expect(isLikelyBinaryExtension(".excalidraw")).toBe(false);
     expect(isLikelyBinaryExtension(".txt")).toBe(false);
+    expect(isLikelyBinaryExtension("归档/备份.tar.gz")).toBe(true);
+    expect(isLikelyBinaryExtension(".tar.xz")).toBe(true);
+    expect(isLikelyBinaryExtension("思维树/项目.mtn.md")).toBe(false);
   });
 
   it("flags NUL, replacement and control characters in decoded text", () => {

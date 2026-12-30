@@ -262,7 +262,8 @@ export class RecordScopeModal extends Modal {
     this.extTotalInline = bannerStrong.createSpan({ cls: "ncl-scope-strong-num" });
     bannerStrong.appendText(" 种文件拓展名。");
     bannerText.appendText(
-      "单击胶囊在绿色「包含」与红色「排除」之间切换；新出现的拓展名会直接显示并默认排除，文件按文本内容记录。"
+      "像 .mtn.md、.excalidraw.md 这样的复合拓展名会单独列出，并先沿用 .md 的包含状态；" +
+        "单击胶囊在绿色「包含」与红色「排除」之间切换，新出现的其它拓展名默认排除，文件按文本内容记录。"
     );
 
     const toolbar = panel.createDiv({ cls: "ncl-scope-ext-toolbar" });

@@ -94,6 +94,7 @@ function fixedItem(
     targetPath: `${ROOT}/2026-12.md`,
     fileName: "2026-12.md",
     lineIndex: 0,
+    storedRecordId: null,
     periodInfo: period,
     dateKey: "2026-12-25",
     isMerged: false,

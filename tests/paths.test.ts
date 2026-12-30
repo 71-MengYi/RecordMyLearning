@@ -151,6 +151,29 @@ describe("settings and exclusions", () => {
     ).toBe(true);
   });
 
+  it("handles compound extensions with explicit exclusion and .md inheritance", () => {
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      includedExtensions: [".md"],
+      excludedExtensions: [".mtn.md"]
+    };
+    expect(isExcludedBySettings("思维树/项目.mtn.md", settings)).toBe(true);
+    expect(isExcludedBySettings("笔记/普通.md", settings)).toBe(false);
+    expect(
+      isExcludedBySettings("思维树/项目.mtn.md", {
+        ...settings,
+        excludedExtensions: []
+      })
+    ).toBe(false);
+    expect(
+      isExcludedBySettings("思维树/项目.mtn.md", {
+        ...settings,
+        includedExtensions: [".mtn.md"],
+        excludedExtensions: [".md"]
+      })
+    ).toBe(false);
+  });
+
   it("computes next auto due from last run", () => {
     const now = 1_000_000;
     expect(computeNextAutoDue(undefined, null, now)).toBeNull();

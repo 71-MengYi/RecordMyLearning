@@ -1,5 +1,6 @@
 import {
   ItemView,
+  Menu,
   normalizePath,
   setIcon,
   type EventRef,
@@ -42,12 +43,21 @@ import { decodeRecordStore } from "../core/record-store";
 
 export const REVIEW_VIEW_TYPE = "record-my-learning-review";
 
+export interface RecordDeleteRequest {
+  targetPath: string;
+  recordId: string;
+  sourceDisplayName: string;
+  timeLabel: string;
+  dayKey: string | null;
+}
+
 export interface ReviewViewHost {
   getSettings(): LedgerSettings;
   openSourceNote(path: string): Promise<void> | void;
   openRecordPanel(): Promise<void> | void;
   openExport(scope: "current-month" | "all"): Promise<void> | void;
   openSettings(): Promise<void> | void;
+  deleteRecord?(request: RecordDeleteRequest): Promise<void> | void;
 }
 
 type RenderVariant = "week" | "month" | "year";
@@ -915,6 +925,44 @@ export class ReviewView extends ItemView {
     runHostCall(() => this.host.openSettings(), "打开设置");
   }
 
+  private requestDeleteRecord(item: RecordTimelineItem): void {
+    const recordId = item.storedRecordId;
+    if (!recordId || !this.host.deleteRecord) return;
+    runHostCall(
+      () =>
+        this.host.deleteRecord?.({
+          targetPath: item.targetPath,
+          recordId,
+          sourceDisplayName: item.sourceDisplayName,
+          timeLabel: timeLabelFor(item.record),
+          dayKey: item.dateKey
+        }),
+      "删除记录"
+    );
+  }
+
+  private openRecordContextMenu(event: MouseEvent, item: RecordTimelineItem): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const menu = new Menu();
+    menu.addItem((menuItem) => {
+      menuItem.setIcon("trash-2");
+      if (!item.storedRecordId) {
+        menuItem
+          .setTitle("删除记录（旧月记只读）")
+          .setDisabled(true);
+        return;
+      }
+      menuItem
+        .setTitle("删除记录")
+        .setWarning(true)
+        .onClick(() => {
+          this.requestDeleteRecord(item);
+        });
+    });
+    menu.showAtMouseEvent(event);
+  }
+
   private ignoreCardClick(event: MouseEvent): boolean {
     const target = event.target instanceof Element ? event.target : null;
     if (target && target.closest("button, a, input, select, textarea, label, [data-no-card-open]")) {
@@ -1034,6 +1082,12 @@ export class ReviewView extends ItemView {
         fallbackKeys.push("activity-today", "mode:month");
       } else if (key === "filtered-empty-all") {
         fallbackKeys.push("mode:all", "search-input");
+      } else if (
+        key.startsWith("record-card:") ||
+        key.startsWith("record-source:") ||
+        key.startsWith("summary-toggle:")
+      ) {
+        fallbackKeys.push("refresh", "search-input");
       } else if (
         key.startsWith("chip-remove") ||
         key.startsWith("clear-all") ||
@@ -1999,13 +2053,19 @@ export class ReviewView extends ItemView {
     card.setAttribute("aria-describedby", descId);
     card.createSpan({
       cls: "ncl-sr-only",
-      text: `记录：${item.sourceDisplayName}，${timeLabel}`,
+      text:
+        `记录：${item.sourceDisplayName}，${timeLabel}` +
+        (item.storedRecordId ? "；右键打开菜单可删除此记录" : ""),
       attr: { id: descId }
     });
     card.dataset.nclFocus = `record-card:${item.id}`;
+    if (item.storedRecordId) card.dataset.nclRecordId = item.storedRecordId;
     card.addEventListener("click", (event) => {
       if (this.ignoreCardClick(event)) return;
       this.toggleSummaryCard(item.id);
+    });
+    card.addEventListener("contextmenu", (event) => {
+      this.openRecordContextMenu(event, item);
     });
     card.createSpan({ cls: "ncl-record-time", text: timeLabel });
     const rail = card.createDiv({

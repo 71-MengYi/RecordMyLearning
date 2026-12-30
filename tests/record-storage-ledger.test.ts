@@ -183,4 +183,115 @@ describe("compressed JSON ledger storage", () => {
     expect(again.migratedMonths).toBe(0);
     expect(decodeRecordStore(h.fs.readBytes(STORE), "2026-12").records).toHaveLength(1);
   });
+
+  it("deletes only the selected record and refreshes the target hash for later commits", async () => {
+    const h = createHarness({ startAt: new Date(2026, 11, 25, 9, 41, 0).getTime() });
+    await h.init();
+    await h.open("笔记/计划.md", "a");
+    await h.localEdit("笔记/计划.md", "ab");
+    expect((await h.service.commitAll({ trigger: "manual" })).ok).toBe(true);
+    const firstId = decodeRecordStore(h.fs.readBytes(STORE), "2026-12").records[0]!.id;
+    await h.open("笔记/计划.md", "ab");
+    h.setNow(new Date(2026, 11, 25, 10, 0, 0).getTime());
+    await h.localEdit("笔记/计划.md", "abc");
+    expect((await h.service.commitAll({ trigger: "manual" })).ok).toBe(true);
+    const before = decodeRecordStore(h.fs.readBytes(STORE), "2026-12");
+    expect(before.records).toHaveLength(2);
+    const keptId = before.records.find((record) => record.id !== firstId)!.id;
+
+    const removed = await h.service.deleteRecord(STORE, firstId);
+    expect(removed).toEqual({ ok: true, targetPath: STORE, removedId: firstId });
+    const after = decodeRecordStore(h.fs.readBytes(STORE), "2026-12");
+    expect(after.records.map((record) => record.id)).toEqual([keptId]);
+    expect(after.updatedAt).toBeGreaterThanOrEqual(before.updatedAt);
+
+    await h.open("笔记/计划.md", "abc");
+    await h.localEdit("笔记/计划.md", "abcd");
+    const third = await h.service.commitAll({ trigger: "manual" });
+    expect(third.ok).toBe(true);
+    const finalDoc = decodeRecordStore(h.fs.readBytes(STORE), "2026-12");
+    expect(finalDoc.records).toHaveLength(2);
+    expect(finalDoc.records.some((record) => record.id === firstId)).toBe(false);
+    expect(finalDoc.records.some((record) => record.id === keptId)).toBe(true);
+  });
+
+  it("keeps a valid empty monthly store when the last record is deleted", async () => {
+    const h = createHarness({ startAt: new Date(2026, 11, 25, 9, 41, 0).getTime() });
+    await h.init();
+    await h.open("笔记/计划.md", "a");
+    await h.localEdit("笔记/计划.md", "ab");
+    expect((await h.service.commitAll({ trigger: "manual" })).ok).toBe(true);
+    const onlyId = decodeRecordStore(h.fs.readBytes(STORE), "2026-12").records[0]!.id;
+    expect(await h.service.deleteRecord(STORE, onlyId)).toMatchObject({ ok: true });
+    expect(h.fs.exists(STORE)).toBe(true);
+    const empty = decodeRecordStore(h.fs.readBytes(STORE), "2026-12");
+    expect(empty.records).toEqual([]);
+
+    await h.open("笔记/计划.md", "ab");
+    await h.localEdit("笔记/计划.md", "abc");
+    expect((await h.service.commitAll({ trigger: "manual" })).ok).toBe(true);
+    expect(decodeRecordStore(h.fs.readBytes(STORE), "2026-12").records).toHaveLength(1);
+  });
+
+  it("preserves records written externally after the view was loaded", async () => {
+    const h = createHarness({ startAt: new Date(2026, 11, 25, 9, 41, 0).getTime() });
+    await h.init();
+    await h.open("笔记/计划.md", "a");
+    await h.localEdit("笔记/计划.md", "ab");
+    expect((await h.service.commitAll({ trigger: "manual" })).ok).toBe(true);
+    const current = decodeRecordStore(h.fs.readBytes(STORE), "2026-12");
+    const localId = current.records[0]!.id;
+    h.fs.writeBytes(
+      STORE,
+      encodeRecordStore(appendRecordsToStore(current, "2026-12", [externalRecord("remote3")], 100))
+    );
+
+    const removed = await h.service.deleteRecord(STORE, localId);
+    expect(removed.ok).toBe(true);
+    const doc = decodeRecordStore(h.fs.readBytes(STORE), "2026-12");
+    expect(doc.records.map((record) => record.id)).toEqual(["remote3:0"]);
+  });
+
+  it("rejects invalid paths, missing records, corrupt stores and failed writes without changing bytes", async () => {
+    const h = createHarness({ startAt: new Date(2026, 11, 25, 9, 41, 0).getTime() });
+    await h.init();
+    await h.open("笔记/计划.md", "a");
+    await h.localEdit("笔记/计划.md", "ab");
+    expect((await h.service.commitAll({ trigger: "manual" })).ok).toBe(true);
+    const recordId = decodeRecordStore(h.fs.readBytes(STORE), "2026-12").records[0]!.id;
+    const original = h.fs.readBytes(STORE);
+
+    expect(
+      await h.service.deleteRecord("其他目录/2026-12.ncl.json.gz", recordId)
+    ).toMatchObject({ ok: false, reason: "invalid-path" });
+    expect(
+      await h.service.deleteRecord("变更记录/2026-12.md", recordId)
+    ).toMatchObject({ ok: false, reason: "invalid-path" });
+    expect(
+      await h.service.deleteRecord("变更记录/2026-12.冲突副本-1.ncl.json.gz", recordId)
+    ).toMatchObject({ ok: false, reason: "invalid-path" });
+    expect(await h.service.deleteRecord(STORE, "missing:0")).toMatchObject({
+      ok: false,
+      reason: "not-found"
+    });
+    expect(await h.service.deleteRecord(STORE, "")).toMatchObject({
+      ok: false,
+      reason: "invalid-path"
+    });
+    expect(h.fs.readBytes(STORE)).toEqual(original);
+
+    h.fs.failNextModify = new Error("disk full");
+    expect(await h.service.deleteRecord(STORE, recordId)).toMatchObject({
+      ok: false,
+      reason: "write-failed"
+    });
+    expect(h.fs.readBytes(STORE)).toEqual(original);
+
+    h.fs.writeBytes(STORE, new Uint8Array([1, 2, 3, 4]));
+    expect(await h.service.deleteRecord(STORE, recordId)).toMatchObject({
+      ok: false,
+      reason: "unreadable"
+    });
+    expect(h.fs.readBytes(STORE)).toEqual(new Uint8Array([1, 2, 3, 4]));
+  });
 });
