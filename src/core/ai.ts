@@ -1,5 +1,13 @@
 import { buildPatchPreview, firstChangedLine } from "./diff";
 import { displayNameFromPath } from "./paths";
+import {
+  buildReviewMottoMessages,
+  localReviewMotto,
+  sanitizeReviewMotto,
+  type ReviewMottoContext,
+  type ReviewMottoGeneration,
+  type ReviewMottoSettings
+} from "./review-motto";
 import type { DiffStats, SummaryReason, SummarySource } from "./types";
 
 export interface SummaryInput {
@@ -187,13 +195,61 @@ export class OpenAiCompatibleSummarizer implements AiSummaryClient {
     }
   }
 
+  /**
+   * Generates one warm review motto for the selected range. Mirrors the
+   * summary fallback policy: disabled/unconfigured/failed/empty responses
+   * return a labeled local line and never block the review view.
+   */
+  async generateReviewMotto(
+    context: ReviewMottoContext,
+    settings: ReviewMottoSettings,
+    variation = 0
+  ): Promise<ReviewMottoGeneration> {
+    const localText = localReviewMotto(context, variation);
+    if (!settings.showAiSummary) {
+      return { source: "local", text: localText, reason: "disabled" };
+    }
+    const baseUrl = settings.aiBaseUrl.trim();
+    const model = settings.aiModel.trim();
+    if (!baseUrl || !model) {
+      return { source: "local", text: localText, reason: "unconfigured" };
+    }
+    const endpoint = buildChatCompletionsUrl(baseUrl);
+    if (!endpoint) {
+      return { source: "local", text: localText, reason: "failed" };
+    }
+    const apiKey = (await this.getApiKey()).trim();
+    if (!apiKey && !isLoopbackEndpoint(endpoint)) {
+      return { source: "local", text: localText, reason: "unconfigured" };
+    }
+    try {
+      const raw = await this.callChat(
+        endpoint,
+        apiKey,
+        model,
+        buildReviewMottoMessages(context, variation),
+        120,
+        settings.aiTimeoutSec,
+        0.8
+      );
+      const text = sanitizeReviewMotto(raw);
+      if (!text) {
+        return { source: "local", text: localText, reason: "empty-response" };
+      }
+      return { source: "ai", text, model };
+    } catch {
+      return { source: "local", text: localText, reason: "failed" };
+    }
+  }
+
   private async callChat(
     endpoint: string,
     apiKey: string,
     model: string,
     messages: Array<{ role: "system" | "user"; content: string }>,
     maxTokens: number,
-    timeoutSec: number
+    timeoutSec: number,
+    temperature = 0.2
   ): Promise<string> {
     const headers: Record<string, string> = {
       "Content-Type": "application/json"
@@ -208,7 +264,7 @@ export class OpenAiCompatibleSummarizer implements AiSummaryClient {
         body: JSON.stringify({
           model,
           messages,
-          temperature: 0.2,
+          temperature,
           max_tokens: maxTokens,
           stream: false
         }),

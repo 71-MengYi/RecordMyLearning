@@ -1386,7 +1386,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     let stateText = "";
     let stateTone: "neutral" | "info" | "warning" | "success" = "neutral";
     if (base.kind === "off") {
-      stateText = "AI 总结已关闭：记录时不会调用 AI，也不会附加摘要（新安装默认关闭）。";
+      stateText = "AI 总结与回顾寄语已关闭：记录时不会调用 AI，回顾寄语使用本地文案（新安装默认关闭）。";
       stateTone = "neutral";
     } else if (base.kind === "checking-key") {
       stateText = "正在读取本机 API Key，读取后会按实际配置更新预览。";
@@ -1394,8 +1394,8 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     } else if (base.kind === "unconfigured") {
       stateText =
         base.reason === "invalid-url"
-          ? "当前 AI 总结已开启，但 Base URL 格式无效：记录时不会调用 AI，会按「本地回退（调用失败）」写入本地摘要。"
-          : "当前 AI 总结已开启，但配置还不完整：记录时不会调用 AI，会按上面的「本地回退（未配置 AI）」样例写入本地摘要；配置完整并测试通过后才会得到 AI 摘要。";
+          ? "当前 AI 总结与回顾寄语已开启，但 Base URL 格式无效：记录时不会调用 AI，会按「本地回退（调用失败）」写入本地摘要；回顾寄语使用本地文案。"
+          : "当前 AI 总结与回顾寄语已开启，但配置还不完整：记录时不会调用 AI，会按上面的「本地回退（未配置 AI）」样例写入本地摘要；回顾寄语使用本地文案。配置完整并测试通过后才会得到 AI 摘要与 AI 寄语。";
       stateTone = "warning";
     } else if (summaryMode === "fallback") {
       stateText =
@@ -1403,7 +1403,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       stateTone = "warning";
     } else {
       stateText =
-        "当前 AI 总结已开启且配置完整：提交时请求模型，成功摘要直接跟在统计之后，不加「AI 总结：」前缀。";
+        "当前 AI 总结与回顾寄语已开启且配置完整：提交时请求模型生成摘要，回顾视图每个时间范围每周最多自动生成一次寄语，「换一句」会立即刷新。";
       stateTone = "success";
     }
     stateEl.createSpan({ cls: `ncl-settings-preview-dot is-${stateTone}` });
@@ -1486,9 +1486,9 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("AI 总结")
+      .setName("AI 总结与回顾寄语")
       .setDesc(
-        "在记录行末追加一句变更总结。仅在开启且 AI 配置可用时请求模型；新安装默认关闭。开启但未配置或调用失败时保留「本地回退（原因）：」标签，不会丢失记录。"
+        "在记录行末追加一句变更总结，并在回顾视图生成每周更新的温暖寄语。仅在开启且 AI 配置可用时请求模型；新安装默认关闭。开启但未配置或调用失败时保留本地回退，不会丢失记录。"
       )
       .addToggle((toggle) => {
         toggle.setValue(settings.showAiSummary).onChange(async (value) => {
@@ -1514,7 +1514,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
         kind: "unconfigured",
         reason: "missing-fields",
         detail:
-          "已开启 AI 总结，但还没有填写 Base URL 或模型名：记录时不会请求 AI，会使用本地回退，并保留「本地回退（未配置 AI）：」标签。配置完整后才会得到 AI 摘要。"
+          "已开启 AI 总结与回顾寄语，但还没有填写 Base URL 或模型名：记录时不会请求 AI，会使用本地回退；回顾寄语使用本地文案。配置完整后才会得到 AI 摘要与 AI 寄语。"
       };
     }
     const endpoint = buildChatCompletionsUrl(baseUrl);
@@ -1534,7 +1534,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
         kind: "unconfigured",
         reason: "missing-key",
         detail:
-          "已开启 AI 总结，但本机还没有保存 API Key。当前地址不是本机回环地址，记录时不会借用其他设备的 Key，而会回退为「本地回退（未配置 AI）：」。请在本机填写并保存 Key。"
+          "已开启 AI 总结与回顾寄语，但本机还没有保存 API Key。当前地址不是本机回环地址，记录与回顾寄语都不会借用其他设备的 Key，而会使用本地回退。请在本机填写并保存 Key。"
       };
     }
     return { kind: "ready" };
@@ -1548,7 +1548,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
         label: "未开启",
         tone: "neutral",
         detail:
-          "AI 总结未开启：记录时不会调用 AI，也不会附加摘要。下方可提前配置，准备好后在「记录成什么样」中手动打开开关。"
+          "AI 总结与回顾寄语未开启：记录时不会调用 AI，回顾寄语使用本地文案。下方可提前配置，准备好后在「记录成什么样」中手动打开开关。"
       };
     }
     const test = this.testState;
@@ -1563,10 +1563,10 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       }
       if (test.kind === "ok") {
         let detail =
-          "连接测试通过，当前配置可用；只有提交记录且 AI 总结开启时才会发送 diff 片段与统计。";
+          "连接测试通过，当前配置可用；提交记录时会发送 diff 片段与统计，回顾寄语仅发送所选范围的统计、笔记名与已有摘要片段。";
         if (base.kind === "unconfigured") {
           detail =
-            "连接测试收到响应，但当前保存的配置仍不完整；提交前请确认 Base URL、模型与 API Key，并重新测试。";
+            "连接测试收到响应，但当前保存的配置仍不完整；提交或生成寄语前请确认 Base URL、模型与 API Key，并重新测试。";
         } else if (base.kind === "checking-key") {
           detail = "连接测试通过；正在读取本机 API Key，完成后会更新状态。";
         }
@@ -1577,7 +1577,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
         label: "连接失败",
         tone: "danger",
         detail:
-          "连接测试失败：记录时会按回退规则写入本地摘要，并保留「本地回退（原因）：」标签，不会阻塞记录。请检查下方配置后重试。"
+          "连接测试失败：记录时会按回退规则写入本地摘要，回顾寄语会使用本地生成文案，不会阻塞记录或回顾。请检查下方配置后重试。"
       };
     }
     if (base.kind === "checking-key") {
@@ -1601,7 +1601,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
       label: "已配置，可测试",
       tone: "info",
       detail:
-        "Base URL、模型名与本机 API Key 已就绪（本机回环地址可留空 Key）。可点击「测试连接」验证；不点击就不会联网，只有提交记录时才会请求 AI。"
+        "Base URL、模型名与本机 API Key 已就绪（本机回环地址可留空 Key）。可点击「测试连接」验证；不点击就不会联网，只有提交记录、自动生成每周寄语或点击「换一句」时才会请求 AI。"
     };
   }
 
@@ -1772,10 +1772,10 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
   }
 
   private renderAiSection(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName("AI 总结（可选）").setHeading();
+    new Setting(containerEl).setName("AI 总结与回顾寄语（可选）").setHeading();
     containerEl.createEl("p", {
       cls: "ncl-settings-section-lead",
-      text: "AI 只是可选增强，不开启也能完整记录。只有开启「AI 总结」并提交记录时才会请求服务；连接测试只在点击按钮时发一条极短请求。"
+      text: "AI 只是可选增强，不开启也能完整记录。开启后，提交记录时会请求变更摘要；打开回顾视图时，每个时间范围每周最多自动生成一次寄语，点击「换一句」会立即刷新。连接测试只在点击按钮时发一条极短请求。"
     });
     const settings = this.plugin.settings;
     let secretDescription =
@@ -1788,7 +1788,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
 
     this.aiStatusHost = containerEl.createDiv({
       cls: "ncl-settings-ai-status",
-      attr: { "aria-label": "AI 总结状态" }
+      attr: { "aria-label": "AI 总结与回顾寄语状态" }
     });
 
     let baseComponent: TextComponent | null = null;
@@ -1941,7 +1941,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     new Setting(advancedBody)
       .setName("请求超时（秒）")
       .setDesc(
-        `AI 请求的最长等待时间，范围 ${MIN_AI_TIMEOUT_SEC}–${MAX_AI_TIMEOUT_SEC} 秒；超时后回退到本地摘要，不阻塞记录写入。`
+        `AI 请求的最长等待时间，范围 ${MIN_AI_TIMEOUT_SEC}–${MAX_AI_TIMEOUT_SEC} 秒；超时后回退到本地摘要或本地寄语，不阻塞记录写入与回顾。`
       )
       .setClass("ncl-settings-row ncl-settings-row--narrow")
       .addText((text) => {
@@ -1970,7 +1970,7 @@ export class NoteChangeLedgerSettingTab extends PluginSettingTab {
     privacy.createEl("strong", { text: "隐私与回退" });
     privacy.createEl("p", {
       cls: "ncl-settings-ai-note-text",
-      text: "只有在启用「AI 总结」且提交记录时才会发起请求；请求包含改动统计、笔记名与截断后的 diff 片段，不包含未改动正文。Base URL、模型名与超时随插件设置保存在 data.json；API Key 保存在本机系统密钥存储（旧版回退 local/secrets.json），不写入 data.json、不随 Sync 同步。未配置、超时或调用失败时不会丢失记录：记录行内保留「本地回退（原因）：」标签并使用本地摘要。"
+      text: "只有在启用「AI 总结与回顾寄语」并提交记录，或回顾视图自动生成每周寄语/点击「换一句」时才会发起请求。记录摘要请求包含改动统计、笔记名与截断后的 diff 片段；回顾寄语请求仅包含所选范围的统计、笔记名与已有摘要片段，不包含笔记正文。寄语按自然周缓存到本机 local/review-motto-cache.json，不随 Sync 同步。Base URL、模型名与超时随插件设置保存在 data.json；API Key 保存在本机系统密钥存储（旧版回退 local/secrets.json），不写入 data.json、不随 Sync 同步。未配置、超时或调用失败时不会丢失记录：记录行内保留「本地回退（原因）：」标签并使用本地摘要，回顾寄语显示本地生成文案。"
     });
   }
 

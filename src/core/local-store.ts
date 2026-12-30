@@ -1,4 +1,9 @@
 import { hashText } from "./hash";
+import {
+  parseReviewMottoCache,
+  serializeReviewMottoCache,
+  type ReviewMottoCacheEntry
+} from "./review-motto";
 import type {
   PendingNote,
   PendingSegment,
@@ -33,6 +38,7 @@ export class LocalStore {
   readonly runtimePath: string;
   readonly secretsPath: string;
   readonly renamePatchesPath: string;
+  readonly reviewMottoCachePath: string;
   private readonly adapter: AdapterLike;
 
   constructor(adapter: AdapterLike, baseDir: string) {
@@ -44,6 +50,7 @@ export class LocalStore {
     this.runtimePath = `${cleanBase}/runtime.json`;
     this.secretsPath = `${cleanBase}/secrets.json`;
     this.renamePatchesPath = `${cleanBase}/rename-patches.json`;
+    this.reviewMottoCachePath = `${cleanBase}/review-motto-cache.json`;
   }
 
   async init(): Promise<void> {
@@ -218,6 +225,27 @@ export class LocalStore {
   async saveSecrets(secrets: { apiKey?: string }): Promise<void> {
     await this.ensureDir(this.baseDir);
     await this.adapter.write(this.secretsPath, JSON.stringify(secrets, null, 2));
+  }
+
+  async loadReviewMottoCache(): Promise<ReviewMottoCacheEntry[]> {
+    if (!(await this.adapter.exists(this.reviewMottoCachePath))) return [];
+    try {
+      const raw = await this.adapter.read(this.reviewMottoCachePath);
+      return parseReviewMottoCache(JSON.parse(raw));
+    } catch {
+      return [];
+    }
+  }
+
+  async saveReviewMottoCache(entries: readonly ReviewMottoCacheEntry[]): Promise<void> {
+    await this.ensureDir(this.baseDir);
+    await this.adapter.write(this.reviewMottoCachePath, serializeReviewMottoCache(entries));
+  }
+
+  async removeReviewMottoCache(): Promise<void> {
+    if (await this.adapter.exists(this.reviewMottoCachePath)) {
+      await this.adapter.remove(this.reviewMottoCachePath);
+    }
   }
 }
 

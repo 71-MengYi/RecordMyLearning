@@ -90,6 +90,7 @@ v2.0.0 将记录改为 `<记录根目录>/YYYY-MM.ncl.json.gz`：
 - **记录删除**：`parseHistoryStore` 把 `StoredRecord.id` 带入 `ParsedRecordLine.storedId` → `RecordTimelineItem.storedRecordId`；卡片 `contextmenu` 用 Obsidian `Menu` 显示「删除记录」（旧 Markdown 回退无 `storedRecordId` 时禁用并标明只读）。`ReviewViewHost.deleteRecord` 只传 `{ targetPath, recordId, sourceDisplayName, timeLabel, dayKey }`；`main.ts#requestDeleteRecord` 用 `ConfirmModal` 二次确认并调用 `LedgerService.deleteRecord(targetPath, recordId)`。
 - `LedgerService.deleteRecord` 在互斥锁内校验路径位于配置的记录根目录直属、文件名是合法非副本 `YYYY-MM.ncl.json.gz`，读取最新月片并仅过滤指定 `record.id`；稳定性等待期间若月片被外部改写则重新读取最新内容合并（保留外部新增记录），编码后 `modifyBytes` 并回读解压校验目标已消失、其余记录数量与 id 完整；成功后更新 `targets[path].lastHash` 并保存，清除同目标冲突态，通知变更。删除最后一条记录时保留合法的空月片文件，避免下次提交触发 `target-missing`。不触碰来源笔记、pending、其它记录或冲突副本。失败返回 `invalid-path | not-found | unreadable | write-failed | verify-failed` 且不静默丢数据。
 - 回顾头部/空状态“打开今日记录”改为“导出记录”；分组头“打开记录笔记”移除；`ReviewViewHost` 不再暴露打开记录月片，改为 `openExport(scope)`。
+- **AI 回顾寄语**：`RecordTimelineModel` 增加未受筛选影响的 `scopeItems` / `scopeStats`，`src/core/review-motto.ts#buildReviewMottoContext` 据此构造事实摘要（记录数、活跃日、笔记数、净变化、增/删/改、最多 4 篇主要笔记及最多 4 条已有摘要片段，不携带笔记正文）。`ReviewMottoService` 按范围键（`week:周一日期` / `month:YYYY-MM` / `year:YYYY` / `all`）与本机自然周键（`getReviewMottoWeekKey`，本地周一 00:00 起）缓存：自动请求同周同范围复用，跨周或 AI 配置指纹变化时重生；手动「换一句」绕过当周缓存并递增 `revision`；并发自动请求按范围键合并。缓存写 `local/review-motto-cache.json`（`format="record-my-learning-review-motto-cache"`、`schemaVersion=1`、最多 48 条），读写失败仅警告、不阻塞视图。`OpenAiCompatibleSummarizer.generateReviewMotto` 复用统一 OpenAI 兼容通道（temperature 0.8、max_tokens 120），提示词要求一句不超过 26 个汉字、不写具体数字、不编造、不使用标题/列表/引号/emoji；`sanitizeReviewMotto` 去除前缀/引号/emoji/Markdown 并截断至最多 36 字。AI 关闭 / 未配置 / 失败 / 空范围均使用 `localReviewMotto` 的确定性轮换文案，卡片明确显示「本地生成」。`ReviewView` 在活跃记录卡片脚注后渲染寄语卡片（周 / 月 / 年 / 全部），提供实时证据行、「换一句」按钮与跨周定时重验；`main.ts` 在 AI 开关 / Base URL / 模型变化、外部设置重载与 API Key 保存时刷新或失效缓存。`review.css` 与根 `styles.css` 同步新增 `.ncl-motto-*` 样式，支持浅 / 深色主题与窄屏。
 
 ## 8. 界面、命令与设置调整
 
@@ -107,11 +108,12 @@ v2.0.0 将记录改为 `<记录根目录>/YYYY-MM.ncl.json.gz`：
 已执行（2026-12-30）：
 
 - `tsc --noEmit` 0 错误；
-- **18 个测试文件、322 个用例全部通过**（`vitest run --pool=threads`）：
+- **19 个测试文件、345 个用例全部通过**（`vitest run --pool=threads`）：
   - `tests/extensions.test.ts`（7）、`tests/scope.test.ts`（16）、`tests/paths.test.ts`（11）：复合拓展名提取/归一化/计数、继承与显式排除、范围快照区分 `.mtn.md` / `.excalidraw.md`、二进制复合后缀、路径包含/排除；
   - `tests/record-store.test.ts`（9）：编解码确定性、错误版本/损坏/重复 id、并集、重命名、迁移、导出、历史模型（含 `storedId` / `storedRecordId`）；
   - `tests/record-storage-ledger.test.ts`（11）：月片创建/追加/跨月、drift+merge、copy、损坏拒绝、重命名跟随、旧月记迁移归档幂等，以及单条记录删除（保留他条、空月片保持合法、保留外部新增、更新目标哈希使后续提交成功、非法路径/缺失/损坏/写入失败拒绝且字节不变）；
   - 重写 `tests/ledger-sync.test.ts`（6）：月片同步安全（外部记录保留、并发创建、写失败重试、回读覆盖、drift 合并、冲突副本命名与只读）；
+  - `tests/review-motto.test.ts`（20）：范围键与周一跨周、未过滤事实摘要、提示词 / 清洗 / 本地回退轮换、配置指纹、周缓存复用与过期重生、手动「换一句」、并发去重、分范围缓存、写入失败容忍、本机缓存持久化与重载、48 条上限、缓存序列化校验；`tests/ai.test.ts` 增至 19 例覆盖寄语请求禁用 / 未配置 / 回环无 Key / 成功清洗 / 失败回退与请求参数；
   - 其余测试更新路径期望与面板 result 字段（不再有打开记录链接），删除已被替代的旧 Markdown 追加/合并/旧版插入测试。
 - 真实 Obsidian 1.15.0 隔离自测（`.tmp/obsidian-smoke/vault` + 独立 user-data-dir + CDP）：
   - 旧 `YYYY-MM.md` 自动迁移为 `.ncl.json.gz`，原文件归档 `legacy/2026-12.md.bak`；
@@ -123,8 +125,9 @@ v2.0.0 将记录改为 `<记录根目录>/YYYY-MM.ncl.json.gz`：
   - 范围选择器在「设置」弹窗中显示 `.mtn.md` / `.excalidraw.md` / `.md` 独立胶囊且继承为包含；点击 `.mtn.md` 切换为排除并「保存」后 `data.json` 为 `includedExtensions: [".excalidraw.md", ".md"]`、`excludedExtensions: [".gz", ".mtn.md"]`；运行期修改 `.excalidraw.md` 生成 pending，而被排除的 `.mtn.md` 修改不生成 pending；
   - 回顾时间线卡片真实右键弹出 `.menu` 菜单项「删除记录」（`.is-warning`）；点击弹出确认弹窗；确认后页面提示「已删除记录。」、卡片由 2 条刷新为 1 条，解码月片只剩另一条 id，来源笔记字节未变；
   - `Modal`（确认框、范围选择器）渲染在主窗口，设置页在独立 about:blank 页面；测试实例关闭并清理 `.tmp/ncl-selftest`。
-- 构建与打包产物见 CHANGELOG / README / memory；最终版本 2.0.0。
-- 当前 `dist/main.js` 已按本次改动重建（358,879 字节，banner 仍 `v2.0.0`）；`release/` 仍是之前本地打包产物，本次未重新打包。
+- 2026-12-30 回顾寄语增量真实 Obsidian 1.15.0 自测（`.tmp/ncl-motto-selftest` + 独立 user-data-dir + 本地 mock OpenAI 服务，浅色 moonstone 与深色主题各完整通过一次，60 项断言，已清理）：AI 关闭时本地回退且无 HTTP 请求；外部设置重载启用 AI 后生成并清洗单条范围寄语；周 / 月 / 年 / 全部各自生成一次并在同周复用，切换返回不增请求；「换一句」立即刷新并带改写提示；重启后周缓存复用，手动过期月缓存后仅该范围重生一次；缓存仅落 `local/review-motto-cache.json`、未进入 `data.json`；运行期无异常；浅 / 深色截图确认布局与对比度。
+- 构建与打包产物见 CHANGELOG / README / memory；当前版本 2.0.0（未升版本）。
+- 当前 `dist/main.js` 已按本次改动重建（384,264 字节，banner 仍 `v2.0.0`，UTF-8 无 BOM + CRLF）；`release/` 仍是之前本地打包产物，本次未重新打包；已本地 git commit，未 push/打 tag/发布 GitHub Release。
 
 未验证/边界：
 

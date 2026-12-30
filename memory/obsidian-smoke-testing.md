@@ -7,6 +7,7 @@ source: 2026-12-25 v1.0–v1.2 隔离 Obsidian 1.15.0 冒烟实测；v1.3.1 真�
 ---
 
 ## v2.0.0 实测经验（2026-12-30）
+- **回顾寄语实测（2026-12-30，`.tmp/ncl-motto-selftest` 已清理）**：① 本地 mock OpenAI 服务仅返回固定寄语，按 prompt 中 `（本周）/（这一年）/（全部时间）` 区分范围、按 `第 N 次改写` 区分「换一句」；② AI 关闭时卡片 `data-source="local"`、kicker「回顾寄语」、caption「每周更新 · 本地生成」且 HTTP 计数 0；③ 写 `data.json` 后调用 `app.plugins.plugins["record-my-learning"].onExternalSettingsChange()` 会刷新打开的回顾视图并走 AI；④ 寄语缓存位于 `.obsidian/plugins/record-my-learning/local/review-motto-cache.json`（`format="record-my-learning-review-motto-cache"`），不写 `data.json`；⑤ 模拟跨周：关闭隔离实例后把某条缓存 `weekKey` 改为上周日期，重启后仅该范围自动重生一次，其它同周范围继续命中缓存；⑥ 浅色主题可写 vault `.obsidian/appearance.json` 为 `{"theme":"moonstone"}`，深色为 `{"theme":"obsidian"}`；两种主题下均无运行期异常。
 - 压缩月片（`.ncl.json.gz`）不受 Obsidian Markdown 索引/链接解析；旧 `YYYY-MM.md` 迁移归档为 `legacy/*.md.bak` 后重启或调用 `app.metadataCache.deletePath(path)`，`resolvedLinks` 中归档路径目标为空（不产生出链）。
 - **Obsidian 1.15 的 Modal/Settings 打开在独立 `about:blank` page target**（标题可能显示“设置 - vault”），CDP 先在 `http://127.0.0.1:9341/json/list` 查找新的 about:blank target 再操作 `.modal`；不能在主窗口 DOM 中找弹窗。导出弹窗找到后默认目录、范围单选、仓库内路径错误提示、仓库外导出均可在该 target 用 `Runtime.evaluate` 驱动验证。
 - **不要把 `import("node:path")` 打进插件 bundle 供 Obsidian 桌面运行时使用**：会报 `Failed to fetch dynamically imported module: node:path`；改用 `(window as any).require("path")`、`require("fs/promises")`、`require("os")`，并用 `FileSystemAdapter.getBasePath()` 判断桌面路径；移动端无 base path 时提示仅桌面端导出。

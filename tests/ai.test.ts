@@ -9,6 +9,7 @@ import {
   localMergedSummary,
   sanitizeSummary
 } from "../src/core/ai";
+import type { ReviewMottoContext, ReviewMottoSettings } from "../src/core/review-motto";
 import { FakeHttp, makeOpenAiSummarizer } from "./helpers";
 
 const input = {
@@ -313,6 +314,125 @@ describe("mergeSummaries (AI summary merging)", () => {
       source: "local",
       text: "补充了开头。；补充了结尾。",
       reason: "empty-response"
+    });
+  });
+});
+
+describe("generateReviewMotto", () => {
+  const mottoSettings: ReviewMottoSettings = { ...settings, showAiSummary: true };
+  const mottoContext: ReviewMottoContext = {
+    scope: {
+      key: "month:2026-12",
+      mode: "month",
+      periodLabel: "本月",
+      rangeLabel: "2026 年 12 月"
+    },
+    totalRecords: 12,
+    activeDays: 5,
+    noteCount: 3,
+    netCharacters: 820,
+    added: 540,
+    removed: 120,
+    modified: 160,
+    missingStatsCount: 0,
+    noteHighlights: [
+      { name: "阅读方法", count: 6, netCharacters: 420, summary: "梳理了主题阅读的步骤。" },
+      { name: "英语听力", count: 4, netCharacters: 260 }
+    ],
+    recentSummaries: [{ note: "阅读方法", text: "梳理了主题阅读的步骤。" }]
+  };
+
+  it("returns labeled local text without network when AI is disabled, incomplete or missing a remote key", async () => {
+    const http = new FakeHttp();
+    const summarizer = new OpenAiCompatibleSummarizer(async () => "", http.requester);
+    const disabled = await summarizer.generateReviewMotto(mottoContext, {
+      ...mottoSettings,
+      showAiSummary: false
+    });
+    expect(disabled).toMatchObject({ source: "local", reason: "disabled" });
+    expect(disabled.text).toContain("这个月");
+
+    const noModel = await summarizer.generateReviewMotto(mottoContext, { ...mottoSettings, aiModel: "" });
+    expect(noModel).toMatchObject({ source: "local", reason: "unconfigured" });
+    const remoteNoKey = await summarizer.generateReviewMotto(mottoContext, mottoSettings);
+    expect(remoteNoKey).toMatchObject({ source: "local", reason: "unconfigured" });
+    expect(http.requests).toHaveLength(0);
+  });
+
+  it("sends only the compact fact sheet with a warmer temperature and cleans the reply", async () => {
+    const { http, summarizer } = makeOpenAiSummarizer("sk-motto");
+    http.handler = () => ({
+      status: 200,
+      text: JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: "AI 回顾寄语：这个月，你把零散的思考写成了自己的答案。🤍"
+            }
+          }
+        ]
+      })
+    });
+    const result = await summarizer.generateReviewMotto(mottoContext, mottoSettings, 1);
+    expect(result).toEqual({
+      source: "ai",
+      text: "这个月，你把零散的思考写成了自己的答案。",
+      model: "demo-model"
+    });
+    expect(http.requests).toHaveLength(1);
+    const request = http.requests[0]!;
+    expect(request.url).toBe("https://api.example.com/v1/chat/completions");
+    expect(request.headers.Authorization).toBe("Bearer sk-motto");
+    const body = JSON.parse(request.body) as {
+      messages: Array<{ role: string; content: string }>;
+      temperature: number;
+      max_tokens: number;
+    };
+    expect(body.max_tokens).toBe(120);
+    expect(body.temperature).toBe(0.8);
+    expect(body.messages[0]?.content).toContain("不超过 26 个汉字");
+    expect(body.messages[0]?.content).toContain("第 2 次改写");
+    expect(body.messages[1]?.content).toContain("共 12 条记录，5 天有记录");
+    expect(body.messages[1]?.content).toContain("梳理了主题阅读的步骤。");
+    expect(body.messages[1]?.content).not.toContain("<script");
+  });
+
+  it("allows keyless loopback generation and falls back locally on HTTP, malformed, empty or thrown errors", async () => {
+    const http = new FakeHttp();
+    const summarizer = new OpenAiCompatibleSummarizer(async () => "", http.requester);
+    const loopbackSettings = { ...mottoSettings, aiBaseUrl: "http://localhost:11434/v1" };
+    http.handler = () => ({
+      status: 200,
+      text: JSON.stringify({ choices: [{ message: { content: "这个月，你认真写下的每一笔都算数。" } }] })
+    });
+    const ok = await summarizer.generateReviewMotto(mottoContext, loopbackSettings);
+    expect(ok).toMatchObject({ source: "ai", text: "这个月，你认真写下的每一笔都算数。" });
+    expect(http.requests[0]?.headers.Authorization).toBeUndefined();
+
+    http.handler = () => ({ status: 500, text: "boom" });
+    expect(await summarizer.generateReviewMotto(mottoContext, loopbackSettings)).toMatchObject({
+      source: "local",
+      reason: "failed"
+    });
+    http.handler = () => ({ status: 200, text: "not json" });
+    expect(await summarizer.generateReviewMotto(mottoContext, loopbackSettings)).toMatchObject({
+      source: "local",
+      reason: "failed"
+    });
+    http.handler = () => ({
+      status: 200,
+      text: JSON.stringify({ choices: [{ message: { content: "  \n " } }] })
+    });
+    expect(await summarizer.generateReviewMotto(mottoContext, loopbackSettings)).toMatchObject({
+      source: "local",
+      reason: "empty-response"
+    });
+    http.handler = () => {
+      throw new Error("network down");
+    };
+    expect(await summarizer.generateReviewMotto(mottoContext, loopbackSettings)).toMatchObject({
+      source: "local",
+      reason: "failed"
     });
   });
 });

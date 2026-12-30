@@ -40,6 +40,15 @@ import {
   type RecordTimelineModel
 } from "../core/record-history";
 import { decodeRecordStore } from "../core/record-store";
+import {
+  buildReviewMottoContext,
+  formatReviewMottoEvidence,
+  getNextReviewMottoWeekStart,
+  localReviewMotto,
+  type ReviewMottoContext,
+  type ReviewMottoRequest,
+  type ReviewMottoResult
+} from "../core/review-motto";
 
 export const REVIEW_VIEW_TYPE = "record-my-learning-review";
 
@@ -58,6 +67,8 @@ export interface ReviewViewHost {
   openExport(scope: "current-month" | "all"): Promise<void> | void;
   openSettings(): Promise<void> | void;
   deleteRecord?(request: RecordDeleteRequest): Promise<void> | void;
+  peekReviewMotto?(request: ReviewMottoRequest): ReviewMottoResult | null;
+  getReviewMotto?(request: ReviewMottoRequest): Promise<ReviewMottoResult>;
 }
 
 type RenderVariant = "week" | "month" | "year";
@@ -288,6 +299,7 @@ export class ReviewView extends ItemView {
   private loadVersion = 0;
 
   private eventTimer: number | null = null;
+  private mottoWeekTimer: number | null = null;
   private readonly dirtyPaths = new Set<string>();
   private pendingVaultRefresh = false;
   private vaultRefs: EventRef[] = [];
@@ -298,6 +310,17 @@ export class ReviewView extends ItemView {
   private searchClearEl: HTMLButtonElement | null = null;
   private pendingSummaryToggles: SummaryToggleEntry[] = [];
   private recordCardSeq = 0;
+
+  private mottoRequestToken = 0;
+  private mottoGenerating = false;
+  private mottoLocalRevision = 0;
+  private mottoCardEl: HTMLElement | null = null;
+  private mottoKickerEl: HTMLSpanElement | null = null;
+  private mottoRangeEl: HTMLSpanElement | null = null;
+  private mottoQuoteEl: HTMLParagraphElement | null = null;
+  private mottoEvidenceEl: HTMLDivElement | null = null;
+  private mottoAgainBtn: HTMLButtonElement | null = null;
+  private mottoNoteEl: HTMLSpanElement | null = null;
 
   constructor(leaf: WorkspaceLeaf, host: ReviewViewHost) {
     super(leaf);
@@ -331,6 +354,15 @@ export class ReviewView extends ItemView {
   async onClose(): Promise<void> {
     this.isOpen = false;
     this.loadVersion += 1;
+    this.mottoRequestToken += 1;
+    this.mottoGenerating = false;
+    this.mottoCardEl = null;
+    this.mottoKickerEl = null;
+    this.mottoRangeEl = null;
+    this.mottoQuoteEl = null;
+    this.mottoEvidenceEl = null;
+    this.mottoAgainBtn = null;
+    this.mottoNoteEl = null;
     this.clearTimers();
     for (const ref of this.vaultRefs) {
       this.app.vault.offref(ref);
@@ -397,6 +429,16 @@ export class ReviewView extends ItemView {
     this.model = null;
     this.cache.clear();
     this.cacheKeyByPath.clear();
+    this.mottoRequestToken += 1;
+    this.mottoGenerating = false;
+    this.mottoCardEl = null;
+    this.mottoKickerEl = null;
+    this.mottoRangeEl = null;
+    this.mottoQuoteEl = null;
+    this.mottoEvidenceEl = null;
+    this.mottoAgainBtn = null;
+    this.mottoNoteEl = null;
+    this.mottoLocalRevision = 0;
   }
 
   private clearTimers(): void {
@@ -407,6 +449,10 @@ export class ReviewView extends ItemView {
     if (this.searchTimer !== null) {
       window.clearTimeout(this.searchTimer);
       this.searchTimer = null;
+    }
+    if (this.mottoWeekTimer !== null) {
+      window.clearTimeout(this.mottoWeekTimer);
+      this.mottoWeekTimer = null;
     }
   }
 
@@ -1172,6 +1218,12 @@ export class ReviewView extends ItemView {
   private buildHeader(root: HTMLElement): void {
     const header = root.createEl("header", { cls: "ncl-review-header" });
     const heading = header.createDiv({ cls: "ncl-review-heading" });
+    const overline = heading.createDiv({
+      cls: "ncl-review-overline",
+      attr: { "aria-hidden": "true" }
+    });
+    overline.createSpan({ cls: "ncl-review-overline-line" });
+    overline.createSpan({ text: "REVIEW · 回顾" });
     heading.createEl("h1", { cls: "ncl-review-title", text: "回顾" });
     heading.createEl("p", {
       cls: "ncl-review-subtitle",
@@ -1384,6 +1436,8 @@ export class ReviewView extends ItemView {
         cls: "ncl-activity-all-note",
         text: `全部时间 · 共 ${model.scopeCount} 条记录；切换到周 / 月 / 年查看活跃记录`
       });
+      this.buildActivityFooter(card, model);
+      this.buildMottoCard(card, model, now);
       return;
     }
 
@@ -1399,16 +1453,23 @@ export class ReviewView extends ItemView {
       card.createDiv({ cls: "ncl-activity-empty-note", text: "今年还没有记录" });
     }
 
+    this.buildActivityFooter(card, model);
+    this.buildMottoCard(card, model, now);
+  }
+
+  private buildActivityFooter(card: HTMLElement, model: RecordTimelineModel): void {
     const footer = card.createDiv({ cls: "ncl-activity-footer" });
     const total = model.activityTotals.total;
     const activeDays = model.activityTotals.activeDays;
     let footnote: string;
-    if (mode === "week") {
-      footnote = `本周 ${total} 条记录 · ${activeDays} 天有记录 · 按每日标题统计`;
-    } else if (mode === "month") {
-      footnote = `本月 ${total} 条记录 · ${activeDays} 天有记录 · 按每日标题统计`;
+    if (this.mode === "week") {
+      footnote = `本周 ${formatCount(total)} 条记录 · ${formatCount(activeDays)} 天有记录 · 按每日标题统计`;
+    } else if (this.mode === "month") {
+      footnote = `本月 ${formatCount(total)} 条记录 · ${formatCount(activeDays)} 天有记录 · 按每日标题统计`;
+    } else if (this.mode === "all") {
+      footnote = `全部时间 · 共 ${formatCount(total)} 条记录 · ${formatCount(activeDays)} 天有记录 · 按每日标题统计`;
     } else {
-      footnote = `${this.anchor.getFullYear()} 年 · ${total} 条记录 · ${activeDays} 天有记录 · 按每日标题统计`;
+      footnote = `${this.anchor.getFullYear()} 年 · ${formatCount(total)} 条记录 · ${formatCount(activeDays)} 天有记录 · 按每日标题统计`;
     }
     footer.createSpan({
       cls: "ncl-activity-footnote",
@@ -1419,6 +1480,223 @@ export class ReviewView extends ItemView {
       }
     });
     this.buildLegend(footer);
+  }
+
+  private buildMottoCard(
+    parent: HTMLElement,
+    model: RecordTimelineModel,
+    now: Date
+  ): void {
+    const context = buildReviewMottoContext(model, now);
+    const token = ++this.mottoRequestToken;
+    this.mottoGenerating = false;
+
+    const card = parent.createDiv({
+      cls: "ncl-motto-card",
+      attr: { role: "note" }
+    });
+    this.mottoCardEl = card;
+
+    const icon = card.createSpan({
+      cls: "ncl-motto-icon",
+      attr: { "aria-hidden": "true" }
+    });
+    setIcon(icon, "sparkles");
+
+    const body = card.createDiv({ cls: "ncl-motto-body" });
+    const kicker = body.createDiv({ cls: "ncl-motto-kicker" });
+    this.mottoKickerEl = kicker.createSpan({
+      cls: "ncl-motto-kicker-label",
+      text: "回顾寄语"
+    });
+    kicker.createSpan({
+      cls: "ncl-motto-kicker-dot",
+      attr: { "aria-hidden": "true" }
+    });
+    this.mottoRangeEl = kicker.createSpan({
+      cls: "ncl-motto-range",
+      text: context.scope.periodLabel
+    });
+    this.mottoQuoteEl = body.createEl("p", {
+      cls: "ncl-motto-quote",
+      attr: { "aria-live": "polite" }
+    });
+    this.mottoEvidenceEl = body.createDiv({ cls: "ncl-motto-evidence" });
+
+    const actions = card.createDiv({ cls: "ncl-motto-actions" });
+    this.mottoAgainBtn = createActionButton(actions, {
+      cls: "ncl-motto-again",
+      icon: "refresh-cw",
+      text: "换一句",
+      ariaLabel: "换一句寄语",
+      focusKey: "motto-again",
+      onClick: () => {
+        void this.requestMotto(context, true, token);
+      }
+    });
+    const note = actions.createSpan({ cls: "ncl-motto-note" });
+    const noteIcon = note.createSpan({
+      cls: "ncl-motto-note-icon",
+      attr: { "aria-hidden": "true" }
+    });
+    setIcon(noteIcon, "sparkles");
+    this.mottoNoteEl = note.createSpan({ cls: "ncl-motto-note-label" });
+
+    const cached = this.host.peekReviewMotto?.({ context }) ?? null;
+    if (cached) {
+      this.applyMottoResult(cached, context, token);
+    } else {
+      this.setMottoLoading(context);
+      void this.requestMotto(context, false, token);
+    }
+    this.scheduleMottoWeekTimer(now);
+  }
+
+  private renderMottoEvidence(context: ReviewMottoContext): void {
+    const host = this.mottoEvidenceEl;
+    if (!host) return;
+    host.empty();
+    const parts = formatReviewMottoEvidence(context);
+    if (parts.length === 0) {
+      host.createSpan({
+        cls: "ncl-motto-evidence-item",
+        text: "暂时留白 · 慢慢来也很好"
+      });
+      return;
+    }
+    parts.forEach((text, index) => {
+      if (index > 0) {
+        host.createSpan({
+          cls: "ncl-motto-evidence-dot",
+          attr: { "aria-hidden": "true" }
+        });
+      }
+      host.createSpan({ cls: "ncl-motto-evidence-item", text });
+    });
+  }
+
+  private setMottoBusy(busy: boolean): void {
+    const button = this.mottoAgainBtn;
+    if (!button) return;
+    button.disabled = busy;
+    button.classList.toggle("is-busy", busy);
+    button.setAttribute("aria-busy", String(busy));
+  }
+
+  private setMottoLoading(context: ReviewMottoContext): void {
+    const card = this.mottoCardEl;
+    if (!card) return;
+    card.dataset.state = "loading";
+    card.dataset.source = "loading";
+    if (this.mottoKickerEl) this.mottoKickerEl.textContent = "回顾寄语";
+    if (this.mottoRangeEl) this.mottoRangeEl.textContent = context.scope.periodLabel;
+    if (this.mottoQuoteEl) {
+      this.mottoQuoteEl.textContent =
+        context.totalRecords > 0
+          ? "正在把这一段时间，写成一句话…"
+          : "正在轻轻翻开这一页…";
+      this.mottoQuoteEl.classList.add("is-loading");
+    }
+    this.renderMottoEvidence(context);
+    if (this.mottoNoteEl) this.mottoNoteEl.textContent = "每周更新 · 正在生成…";
+    this.setMottoBusy(true);
+  }
+
+  private applyMottoResult(
+    result: ReviewMottoResult,
+    context: ReviewMottoContext,
+    token: number
+  ): void {
+    if (token !== this.mottoRequestToken) return;
+    const card = this.mottoCardEl;
+    if (!card) return;
+    const isAi = result.source === "ai";
+    card.dataset.state = "ready";
+    card.dataset.source = result.source;
+    card.dataset.reason = result.reason ?? "";
+    if (this.mottoKickerEl) {
+      this.mottoKickerEl.textContent = isAi ? "AI 回顾寄语" : "回顾寄语";
+    }
+    if (this.mottoRangeEl) this.mottoRangeEl.textContent = context.scope.periodLabel;
+    if (this.mottoQuoteEl) {
+      this.mottoQuoteEl.textContent = result.text;
+      this.mottoQuoteEl.classList.remove("is-loading");
+    }
+    this.renderMottoEvidence(context);
+    if (this.mottoNoteEl) {
+      this.mottoNoteEl.textContent = isAi
+        ? "每周更新 · 基于所选范围的改动"
+        : "每周更新 · 本地生成";
+    }
+    this.setMottoBusy(false);
+  }
+
+  private async requestMotto(
+    context: ReviewMottoContext,
+    force: boolean,
+    token: number
+  ): Promise<void> {
+    if (token !== this.mottoRequestToken) return;
+    if (force && this.mottoGenerating) return;
+    this.mottoGenerating = true;
+    if (force) {
+      const card = this.mottoCardEl;
+      if (card) card.dataset.state = "refreshing";
+      if (this.mottoNoteEl) this.mottoNoteEl.textContent = "正在换一句…";
+      this.setMottoBusy(true);
+    }
+    let result: ReviewMottoResult;
+    try {
+      if (this.host.getReviewMotto) {
+        result = await this.host.getReviewMotto({ context, force });
+      } else {
+        if (force) this.mottoLocalRevision += 1;
+        const revision = force ? this.mottoLocalRevision : 0;
+        result = {
+          scopeKey: context.scope.key,
+          text: localReviewMotto(context, revision),
+          source: "local",
+          reason: context.totalRecords <= 0 ? "empty" : "disabled",
+          weekKey: "",
+          configKey: "",
+          generatedAt: Date.now(),
+          revision,
+          cached: false
+        };
+      }
+    } catch (error) {
+      console.warn("[record-my-learning] 读取回顾寄语失败", error);
+      if (force) this.mottoLocalRevision += 1;
+      const revision = force ? this.mottoLocalRevision : 0;
+      result = {
+        scopeKey: context.scope.key,
+        text: localReviewMotto(context, revision),
+        source: "local",
+        reason: "failed",
+        weekKey: "",
+        configKey: "",
+        generatedAt: Date.now(),
+        revision,
+        cached: false
+      };
+    }
+    if (token !== this.mottoRequestToken) return;
+    this.mottoGenerating = false;
+    this.applyMottoResult(result, context, token);
+  }
+
+  private scheduleMottoWeekTimer(now: Date): void {
+    if (this.mottoWeekTimer !== null) {
+      window.clearTimeout(this.mottoWeekTimer);
+      this.mottoWeekTimer = null;
+    }
+    const next = getNextReviewMottoWeekStart(now);
+    const delay = Math.max(1000, Math.min(2_147_000_000, next.getTime() - now.getTime() + 1200));
+    this.mottoWeekTimer = window.setTimeout(() => {
+      this.mottoWeekTimer = null;
+      if (!this.isOpen || !this.rootEl) return;
+      this.render({ preserveScroll: true });
+    }, delay);
   }
 
   private buildLegend(parent: HTMLElement): void {
@@ -1772,10 +2050,10 @@ export class ReviewView extends ItemView {
     const line1 = footer.createDiv({ cls: "ncl-readonly-line" });
     const icon = line1.createSpan({ cls: "ncl-readonly-icon", attr: { "aria-hidden": "true" } });
     setIcon(icon, "lock");
-    line1.createSpan({ text: "只读 · 仅展示可解析的记录行" });
+    line1.createSpan({ text: "只读 · 记录不会被修改" });
     footer.createDiv({
       cls: "ncl-readonly-line ncl-readonly-sub",
-      text: "不新增存储 · 不调用 AI"
+      text: "寄语缓存仅存本机，不写入月片"
     });
   }
 

@@ -18,6 +18,10 @@ import { pendingNoteStats } from "./core/pending";
 import { extensionFromPath, normalizeExtensionList } from "./core/extensions";
 import { buildExportMarkdownFiles } from "./core/record-export";
 import { decodeRecordStore, parseRecordStoreFileName } from "./core/record-store";
+import {
+  ReviewMottoService,
+  type ReviewMottoResult
+} from "./core/review-motto";
 import { formatTime } from "./core/time";
 import {
   formatAutoSchedule,
@@ -83,6 +87,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   private store!: LocalStore;
   private keyStore!: ApiKeyStore;
   private summarizer!: OpenAiCompatibleSummarizer;
+  private mottoService!: ReviewMottoService;
   private statusBarEl: HTMLElement | null = null;
   private ribbonEl: HTMLElement | null = null;
   private reviewRibbonEl: HTMLElement | null = null;
@@ -118,6 +123,15 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
     for (const warning of this.service.getWarnings()) {
       console.warn(`[record-my-learning] ${warning}`);
     }
+    this.mottoService = new ReviewMottoService({
+      store: this.store,
+      getSettings: () => this.settings,
+      generate: (context, settings, variation) =>
+        this.summarizer.generateReviewMotto(context, settings, variation),
+      now: () => Date.now(),
+      onWarning: (message) => console.warn(`[record-my-learning] ${message}`)
+    });
+    await this.mottoService.init();
     this.persistedTargetConfig = { root: this.settings.destinationRoot };
 
     // Both custom views depend on ready ledger/settings hosts. Views are
@@ -189,6 +203,7 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
   }
 
   async saveSettings(): Promise<void> {
+    const previous = this.persistedSettings;
     await this.saveData(this.settings);
     this.persistedSettings = cloneSettings(this.settings);
     const nextConfig = { root: this.settings.destinationRoot };
@@ -199,8 +214,14 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       targetChanged = true;
     }
     this.persistedTargetConfig = nextConfig;
+    const aiConfigChanged = Boolean(
+      previous &&
+      (previous.showAiSummary !== this.settings.showAiSummary ||
+        previous.aiBaseUrl !== this.settings.aiBaseUrl ||
+        previous.aiModel !== this.settings.aiModel)
+    );
     this.refreshStatus();
-    if (targetChanged) this.refreshReviewViews();
+    if (targetChanged || aiConfigChanged) this.refreshReviewViews();
   }
 
   /**
@@ -297,7 +318,20 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
       openRecordPanel: () => this.openRecordPanel(),
       openExport: (scope) => this.openExportDialog(scope),
       openSettings: () => this.openSettings(),
-      deleteRecord: (request) => this.requestDeleteRecord(request)
+      deleteRecord: (request) => this.requestDeleteRecord(request),
+      peekReviewMotto: (request) =>
+        this.mottoService
+          ? this.mottoService.peek(request.context, Date.now())
+          : null,
+      getReviewMotto: (request): Promise<ReviewMottoResult> => {
+        if (!this.mottoService) {
+          return Promise.reject(new Error("回顾寄语服务尚未初始化"));
+        }
+        return this.mottoService.get(request.context, {
+          force: request.force === true,
+          now: Date.now()
+        });
+      }
     };
   }
 
@@ -377,6 +411,10 @@ export default class NoteChangeLedgerPlugin extends Plugin implements ConflictMo
 
   async setApiKey(value: string): Promise<void> {
     await this.keyStore.set(value);
+    if (this.mottoService) {
+      await this.mottoService.invalidateAll();
+      this.refreshReviewViews();
+    }
   }
 
   getSecretStorageDescription(): string {

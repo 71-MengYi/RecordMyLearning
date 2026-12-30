@@ -2052,6 +2052,7 @@ button.ncl-card-discard {
   --ncl-rv-ratio-mod: var(--ncl-ratio-modified, var(--color-yellow, #d19a16));
   --ncl-rv-ratio-add: var(--ncl-ratio-added, var(--color-green, #2e8b61));
   --ncl-rv-ratio-rem: var(--ncl-ratio-removed, var(--color-red, #c43b3b));
+  --ncl-rv-warm: var(--ncl-warm, var(--color-orange, #d9956f));
   --ncl-rv-act-0: var(--ncl-activity-0, var(--ncl-rv-inset));
   --ncl-rv-act-1: var(
     --ncl-activity-1,
@@ -2079,6 +2080,8 @@ button.ncl-card-discard {
     --ncl-font-ui,
     var(--font-interface, var(--font-text, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif))
   );
+  --ncl-rv-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun",
+    var(--ncl-rv-font), serif;
   --ncl-rv-mono: var(
     --ncl-font-mono,
     var(--font-monospace, ui-monospace, SFMono-Regular, Consolas, monospace)
@@ -2154,18 +2157,38 @@ button.ncl-card-discard {
   min-width: 0;
 }
 
+.ncl-review .ncl-review-overline {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+  color: var(--ncl-rv-faint);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.14em;
+}
+
+.ncl-review .ncl-review-overline-line {
+  display: inline-block;
+  width: 16px;
+  height: 1px;
+  background: color-mix(in srgb, var(--ncl-rv-accent) 45%, var(--ncl-rv-border));
+}
+
 .ncl-review .ncl-review-title {
   margin: 0;
   padding: 0;
-  font-size: 22px;
-  font-weight: 650;
+  font-family: var(--ncl-rv-serif);
+  font-size: 27px;
+  font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.015em;
+  letter-spacing: 0;
   color: var(--ncl-rv-text);
 }
 
 .ncl-review .ncl-review-subtitle {
-  margin: 4px 0 0;
+  margin: 3px 0 0;
   padding: 0;
   font-size: 12.5px;
   line-height: 1.6;
@@ -3080,6 +3103,270 @@ button.ncl-card-discard {
   color: var(--ncl-rv-muted);
   font-size: 11.5px;
   line-height: 1.7;
+}
+
+/* Review motto ------------------------------------------------------------ */
+
+.ncl-review .ncl-motto-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 15px 16px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ncl-rv-accent) 17%, var(--ncl-rv-border));
+  border-radius: var(--ncl-rv-radius-lg);
+  background:
+    radial-gradient(
+      260px 180px at 94% 8%,
+      color-mix(in srgb, var(--ncl-rv-warm) 22%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(
+      112deg,
+      color-mix(in srgb, var(--ncl-rv-accent) 8%, var(--ncl-rv-surface)) 0%,
+      color-mix(in srgb, var(--ncl-rv-warm) 4%, var(--ncl-rv-surface)) 56%,
+      color-mix(in srgb, var(--ncl-rv-warm) 11%, var(--ncl-rv-surface)) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ncl-rv-surface) 78%, transparent),
+    0 14px 28px -26px rgba(0, 0, 0, 0.3);
+}
+
+.ncl-review .ncl-motto-card::before {
+  content: "”";
+  position: absolute;
+  right: 112px;
+  bottom: -50px;
+  color: color-mix(in srgb, var(--ncl-rv-accent) 9%, transparent);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 148px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.ncl-review .ncl-motto-icon,
+.ncl-review .ncl-motto-body,
+.ncl-review .ncl-motto-actions {
+  position: relative;
+  z-index: 1;
+}
+
+.ncl-review .ncl-motto-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(
+    138deg,
+    var(--ncl-rv-accent) 0%,
+    color-mix(in srgb, var(--ncl-rv-accent) 55%, var(--ncl-rv-warm)) 58%,
+    var(--ncl-rv-warm) 118%
+  );
+  color: var(--ncl-rv-on-accent, #ffffff);
+  box-shadow: 0 8px 16px -9px color-mix(in srgb, var(--ncl-rv-accent) 72%, transparent);
+}
+
+.ncl-review .ncl-motto-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.ncl-review .ncl-motto-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ncl-review .ncl-motto-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+  margin-bottom: 2px;
+  color: var(--ncl-rv-accent-text);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.5;
+  letter-spacing: 0.07em;
+}
+
+.ncl-review .ncl-motto-kicker-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ncl-rv-muted) 50%, transparent);
+}
+
+.ncl-review .ncl-motto-range {
+  color: var(--ncl-rv-muted);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.ncl-review .ncl-motto-quote {
+  margin: 0;
+  color: var(--ncl-rv-text);
+  font-family: var(--ncl-rv-serif);
+  font-size: 18.5px;
+  font-weight: 600;
+  line-height: 1.58;
+  letter-spacing: 0.008em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-wrap: balance;
+}
+
+.ncl-review .ncl-motto-quote.is-loading {
+  color: var(--ncl-rv-muted);
+  font-family: var(--ncl-rv-font);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.ncl-review .ncl-motto-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  margin-top: 4px;
+  color: var(--ncl-rv-muted);
+  font-size: 11px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.ncl-review .ncl-motto-evidence-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ncl-rv-muted) 55%, transparent);
+}
+
+.ncl-review .ncl-motto-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.ncl-review .ncl-motto-again {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--ncl-rv-accent) 22%, var(--ncl-rv-border));
+  border-radius: var(--ncl-rv-radius-pill);
+  background: color-mix(in srgb, var(--ncl-rv-surface) 76%, transparent);
+  color: var(--ncl-rv-accent-text);
+  box-shadow: 0 3px 10px -8px rgba(0, 0, 0, 0.3);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition:
+    background-color var(--ncl-rv-transition),
+    border-color var(--ncl-rv-transition),
+    opacity var(--ncl-rv-transition);
+}
+
+.ncl-review .ncl-motto-again:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ncl-rv-accent) 36%, var(--ncl-rv-border));
+  background: var(--ncl-rv-surface);
+}
+
+.ncl-review .ncl-motto-again:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+
+.ncl-review .ncl-motto-again .ncl-btn-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.ncl-review .ncl-motto-again .ncl-btn-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ncl-review .ncl-motto-again.is-busy .ncl-btn-icon {
+  animation: ncl-rv-spin 0.9s linear infinite;
+}
+
+.ncl-review .ncl-motto-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ncl-rv-muted);
+  font-size: 10px;
+  line-height: 1.45;
+  opacity: 0.86;
+  white-space: nowrap;
+}
+
+.ncl-review .ncl-motto-note-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  height: 11px;
+  color: var(--ncl-rv-accent-text);
+}
+
+.ncl-review .ncl-motto-note-icon svg {
+  width: 10px;
+  height: 10px;
+}
+
+.ncl-review[data-width="narrow"] .ncl-motto-card {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 11px 12px;
+  padding: 13px;
+}
+
+.ncl-review[data-width="narrow"] .ncl-motto-card::before {
+  display: none;
+}
+
+.ncl-review[data-width="narrow"] .ncl-motto-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+}
+
+.ncl-review[data-width="narrow"] .ncl-motto-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.ncl-review[data-width="narrow"] .ncl-motto-quote {
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.ncl-review[data-width="narrow"] .ncl-motto-actions {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  padding-left: 48px;
+}
+
+.ncl-review[data-width="narrow"] .ncl-motto-note {
+  white-space: normal;
 }
 
 /* Sidebar cards ----------------------------------------------------------- */
@@ -4267,6 +4554,7 @@ button.ncl-card-discard {
   }
 
   .ncl-review .ncl-review-actions,
+  .ncl-review .ncl-motto-again,
   .ncl-review .ncl-review-search,
   .ncl-review .ncl-filter-summary,
   .ncl-review .ncl-timeline-footer,
@@ -4293,6 +4581,10 @@ button.ncl-card-discard {
     grid-template-columns: 0 0 minmax(0, 1fr);
     padding-left: 12px;
     box-shadow: none;
+  }
+
+  .ncl-review .ncl-motto-card {
+    break-inside: avoid;
   }
 
   .ncl-review .ncl-record-time {

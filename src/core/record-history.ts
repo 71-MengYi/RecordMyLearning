@@ -178,9 +178,13 @@ export interface RecordTimelineModel {
   activityTotals: { total: number; activeDays: number };
   groups: RecordTimelineGroup[];
   items: RecordTimelineItem[];
+  /** Unfiltered timeline items in the selected range (used by AI review motto). */
+  scopeItems: RecordTimelineItem[];
   visibleGroups: RecordTimelineGroup[];
   visibleItems: RecordTimelineItem[];
   stats: RecordHistoryStats;
+  /** Unfiltered stats for the selected range. */
+  scopeStats: RecordHistoryStats;
   shownCount: number;
   totalFilteredCount: number;
   hasMore: boolean;
@@ -1371,6 +1375,7 @@ export function buildRecordTimeline(
 
   const filteredItems = scopeItems.filter((item) => matchesHistoryFilters(item, filters));
   const filteredGroups = regroupFiltered(scopeGroups, filteredItems);
+  const scopeStats = computeRecordStats(scopeItems);
   const stats = computeRecordStats(filteredItems);
   const slice = sliceTimelineForDisplay(
     filteredGroups,
@@ -1425,9 +1430,11 @@ export function buildRecordTimeline(
     activityTotals,
     groups: filteredGroups,
     items: filteredItems,
+    scopeItems,
     visibleGroups: slice.groups,
     visibleItems: slice.items,
     stats,
+    scopeStats,
     shownCount: slice.shownCount,
     totalFilteredCount: filteredItems.length,
     hasMore: slice.hasMore,

@@ -1,0 +1,2582 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Record My Learning · 回顾 AI 寄语效果图</title>
+  <style>
+    :root {
+      --ink: #292530;
+      --ink-soft: #4f4a58;
+      --muted: #756f7d;
+      --faint: #9a94a2;
+      --line: rgba(65, 52, 92, 0.1);
+      --line-soft: rgba(65, 52, 92, 0.065);
+      --surface: #ffffff;
+      --canvas: #f4f1eb;
+      --accent: #6c59cf;
+      --accent-deep: #5d49bd;
+      --accent-soft: #f1edfc;
+      --warm: #e7a181;
+      --font-ui: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+      --font-serif: "Noto Serif SC", "Source Han Serif SC", "STSong", "SimSun", serif;
+      --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, "SFMono-Regular", ui-monospace, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+    }
+
+    body {
+      margin: 0;
+      background: #e9e5de;
+      color: var(--ink);
+      font-family: var(--font-ui);
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .board {
+      position: relative;
+      width: 1600px;
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 52px 56px 44px;
+      overflow: hidden;
+      background:
+        radial-gradient(1000px 640px at 0% 0%, rgba(130, 109, 224, 0.17), transparent 67%),
+        radial-gradient(900px 600px at 100% 5%, rgba(244, 176, 126, 0.2), transparent 70%),
+        radial-gradient(700px 500px at 52% 100%, rgba(133, 172, 205, 0.08), transparent 72%),
+        linear-gradient(180deg, #f7f4ee 0%, #f1ede5 100%);
+    }
+
+    .board::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: radial-gradient(rgba(73, 58, 102, 0.12) 0.7px, transparent 0.7px);
+      background-size: 24px 24px;
+      -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.5), transparent 44%);
+      mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.5), transparent 44%);
+      opacity: 0.55;
+    }
+
+    .board > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Board heading ------------------------------------------------------- */
+
+    .board-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 32px;
+      margin-bottom: 28px;
+    }
+
+    .brand-line {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: 15px;
+    }
+
+    .brand-glyph {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #7461d8 0%, #9d86e4 56%, #e8a17b 118%);
+      color: #fff;
+      box-shadow: 0 7px 18px -9px rgba(82, 63, 164, 0.7);
+    }
+
+    .brand-glyph svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .eyebrow {
+      margin: 0;
+      color: #7e7064;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.19em;
+      text-transform: uppercase;
+    }
+
+    .board-title {
+      max-width: 880px;
+      margin: 0 0 12px;
+      color: #27232d;
+      font-family: var(--font-serif);
+      font-size: 46px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.28;
+    }
+
+    .board-title em {
+      font-style: normal;
+      background: linear-gradient(96deg, #6552c5 8%, #c57d70 56%, #d99366 96%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .board-sub {
+      max-width: 940px;
+      margin: 0;
+      color: #6f6879;
+      font-size: 14px;
+      line-height: 1.85;
+    }
+
+    .board-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 9px;
+      padding-bottom: 6px;
+      flex: 0 0 auto;
+    }
+
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border: 1px solid rgba(76, 61, 108, 0.12);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.66);
+      color: #504463;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 5px 18px -12px rgba(48, 36, 78, 0.35);
+      backdrop-filter: blur(10px);
+    }
+
+    .meta-pill svg {
+      width: 14px;
+      height: 14px;
+      color: #7761d0;
+    }
+
+    .meta-note {
+      color: #928798;
+      font-size: 11px;
+      letter-spacing: 0.03em;
+    }
+
+    /* App window ---------------------------------------------------------- */
+
+    .app-window {
+      overflow: hidden;
+      border: 1px solid rgba(54, 42, 82, 0.12);
+      border-radius: 24px;
+      background: #fbfaf8;
+      box-shadow:
+        0 42px 90px -42px rgba(45, 34, 81, 0.42),
+        0 14px 36px -24px rgba(45, 34, 81, 0.2),
+        0 1px 0 rgba(255, 255, 255, 0.75) inset;
+    }
+
+    .app-chrome {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 46px;
+      padding: 0 22px;
+      border-bottom: 1px solid rgba(58, 46, 84, 0.075);
+      background: #f8f6f2;
+      color: #88808f;
+      font-size: 11.5px;
+    }
+
+    .chrome-left,
+    .chrome-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .chrome-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #7865d9, #e5a07c);
+      color: #fff;
+    }
+
+    .chrome-mark svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    .chrome-app {
+      color: #514a5b;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .chrome-divider {
+      width: 1px;
+      height: 12px;
+      background: rgba(74, 62, 98, 0.16);
+    }
+
+    .chrome-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.8);
+      color: #59506a;
+      font-weight: 550;
+      box-shadow: 0 1px 2px rgba(46, 35, 74, 0.06);
+    }
+
+    .chrome-tab i {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #745fd0;
+    }
+
+    .sample-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border: 1px solid rgba(76, 61, 108, 0.1);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.64);
+      color: #95899c;
+      font-size: 10.5px;
+      letter-spacing: 0.02em;
+    }
+
+    .app-content {
+      padding: 26px 34px 34px;
+      background:
+        radial-gradient(760px 340px at 88% -4%, rgba(237, 189, 151, 0.11), transparent 70%),
+        radial-gradient(720px 360px at 8% 4%, rgba(132, 111, 224, 0.065), transparent 72%),
+        linear-gradient(180deg, #fbfaf8 0%, #f8f6f3 100%);
+    }
+
+    .app-review {
+      width: 100%;
+      max-width: 1320px;
+      margin: 0 auto;
+    }
+
+    .review-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 20px;
+    }
+
+    .review-overline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+      color: #998f9f;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+    }
+
+    .review-overline i {
+      width: 16px;
+      height: 1px;
+      background: #b9aed0;
+    }
+
+    .review-title {
+      margin: 0;
+      color: #292530;
+      font-family: var(--font-serif);
+      font-size: 31px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.3;
+    }
+
+    .review-subtitle {
+      margin: 5px 0 0;
+      color: #817a8a;
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+
+    .review-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 2px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 13px;
+      border: 1px solid rgba(65, 52, 92, 0.16);
+      border-radius: 9px;
+      background: #fff;
+      color: #4e4858;
+      font-size: 12px;
+      font-weight: 550;
+      box-shadow: 0 1px 2px rgba(42, 31, 68, 0.04);
+      transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+    }
+
+    .btn:hover {
+      background: #f8f6f2;
+      border-color: rgba(65, 52, 92, 0.25);
+    }
+
+    .btn:active {
+      transform: translateY(0.5px);
+    }
+
+    .btn svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .btn-primary {
+      border-color: #6b58cd;
+      background: linear-gradient(180deg, #7764d8 0%, #6956c9 100%);
+      color: #fff;
+      box-shadow:
+        0 8px 18px -10px rgba(88, 67, 182, 0.72),
+        0 1px 0 rgba(255, 255, 255, 0.2) inset;
+    }
+
+    .btn-primary:hover {
+      border-color: #5f4cc0;
+      background: linear-gradient(180deg, #7060d3 0%, #604dc0 100%);
+    }
+
+    /* Activity card ------------------------------------------------------- */
+
+    .activity-card {
+      padding: 20px 22px 20px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--surface);
+      box-shadow:
+        0 1px 2px rgba(37, 27, 60, 0.035),
+        0 20px 42px -34px rgba(54, 40, 88, 0.32);
+    }
+
+    .activity-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .activity-title-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .activity-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      color: #2c2835;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+    }
+
+    .activity-title-mark {
+      display: grid;
+      grid-template-columns: repeat(3, 3px);
+      align-items: end;
+      gap: 2px;
+      height: 13px;
+    }
+
+    .activity-title-mark i {
+      display: block;
+      border-radius: 2px;
+      background: #7b66d4;
+    }
+
+    .activity-title-mark i:nth-child(1) { height: 6px; opacity: 0.45; }
+    .activity-title-mark i:nth-child(2) { height: 13px; opacity: 0.85; }
+    .activity-title-mark i:nth-child(3) { height: 9px; opacity: 0.62; }
+
+    .activity-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 999px;
+      background: #f3f1ed;
+    }
+
+    .activity-tab {
+      height: 29px;
+      min-width: 42px;
+      padding: 0 13px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: #7e7787;
+      font-size: 12px;
+      font-weight: 550;
+      transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+    }
+
+    .activity-tab:hover {
+      color: #3e384a;
+    }
+
+    .activity-tab.is-active {
+      background: #fff;
+      color: #6450c1;
+      font-weight: 650;
+      box-shadow:
+        0 1px 5px rgba(37, 25, 69, 0.12),
+        0 0 0 1px rgba(76, 61, 108, 0.075);
+    }
+
+    .activity-controls {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: #8c8594;
+      transition: background 160ms ease, color 160ms ease;
+    }
+
+    .nav-btn:hover {
+      background: #f5f3ef;
+      color: #423b4e;
+    }
+
+    .nav-btn svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .range-label {
+      min-width: 132px;
+      padding: 0 5px;
+      color: #3d3747;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .today-btn {
+      height: 29px;
+      margin-left: 5px;
+      padding: 0 11px;
+      border: 1px solid rgba(65, 52, 92, 0.15);
+      border-radius: 8px;
+      background: #fff;
+      color: #5b5465;
+      font-size: 11.5px;
+      font-weight: 550;
+      transition: background 160ms ease, border-color 160ms ease;
+    }
+
+    .today-btn:hover {
+      background: #f7f5f1;
+      border-color: rgba(65, 52, 92, 0.24);
+    }
+
+    /* Month view ---------------------------------------------------------- */
+
+    .month-wrap {
+      padding: 2px 2px 0;
+    }
+
+    .month-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 7px;
+      text-align: center;
+      color: #a39da9;
+      font-size: 10.5px;
+      font-weight: 550;
+    }
+
+    .month-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .day-cell {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      min-height: 48px;
+      padding: 8px 9px;
+      border: 1px solid rgba(75, 62, 102, 0.075);
+      border-radius: 10px;
+      background: #f7f5f1;
+      color: #645e6d;
+      user-select: none;
+    }
+
+    .day-num {
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.25;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .day-count {
+      position: absolute;
+      right: 7px;
+      bottom: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      padding: 0 6px;
+      border: 1px solid rgba(66, 52, 104, 0.09);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.82);
+      color: #625775;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      line-height: 1.75;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .day-cell.is-empty {
+      border-color: rgba(75, 62, 102, 0.045);
+      background: #fbfaf7;
+    }
+
+    .day-cell.is-empty .day-num {
+      color: #bcb6c2;
+      font-weight: 500;
+    }
+
+    .day-cell.is-padding {
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .day-cell.l1 {
+      border-color: rgba(108, 89, 207, 0.11);
+      background: #efebfc;
+    }
+
+    .day-cell.l2 {
+      border-color: rgba(108, 89, 207, 0.14);
+      background: #dfd8fa;
+    }
+
+    .day-cell.l3 {
+      border-color: rgba(108, 89, 207, 0.18);
+      background: #c0b3f2;
+      color: #3e335e;
+    }
+
+    .day-cell.l4 {
+      border-color: #6d5acb;
+      background: linear-gradient(150deg, #8370dc 0%, #6d5acb 100%);
+      color: #fff;
+    }
+
+    .day-cell.l4 .day-count {
+      border-color: rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+
+    .day-cell.is-today {
+      box-shadow:
+        0 0 0 2px #fff inset,
+        0 0 0 3.5px #6552c4 inset;
+    }
+
+    .today-tag {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      color: #6752c4;
+      font-size: 9px;
+      font-weight: 650;
+      line-height: 1.2;
+      letter-spacing: 0.02em;
+    }
+
+    .day-cell.l4 .today-tag {
+      color: #fff;
+    }
+
+    /* Week view ----------------------------------------------------------- */
+
+    .week-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+      padding: 2px 2px 0;
+    }
+
+    .week-cell {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 110px;
+      padding: 11px 12px;
+      border: 1px solid rgba(75, 62, 102, 0.085);
+      border-radius: 11px;
+      background: #f7f5f1;
+      color: #6e6877;
+    }
+
+    .week-cell.l1 { background: #efebfc; border-color: rgba(108, 89, 207, 0.11); }
+    .week-cell.l2 { background: #dfd8fa; border-color: rgba(108, 89, 207, 0.14); }
+    .week-cell.l3 { background: #c0b3f2; border-color: rgba(108, 89, 207, 0.18); color: #3e335e; }
+    .week-cell.l4 { background: linear-gradient(150deg, #8370dc 0%, #6d5acb 100%); border-color: #6d5acb; color: #fff; }
+
+    .week-day {
+      font-size: 11px;
+      font-weight: 550;
+      color: inherit;
+      opacity: 0.85;
+    }
+
+    .week-num {
+      font-size: 26px;
+      font-weight: 650;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: inherit;
+    }
+
+    .week-cnt {
+      font-size: 11px;
+      color: inherit;
+      opacity: 0.8;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Year view ----------------------------------------------------------- */
+
+    .year-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px 24px;
+      padding: 2px 2px 0;
+    }
+
+    .mini-month {
+      min-width: 0;
+    }
+
+    .mini-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    .mini-head strong {
+      color: #46404f;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .mini-head span {
+      color: #a39da9;
+      font-size: 9.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mini-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 3px;
+      margin-bottom: 3px;
+      color: #b3adb8;
+      font-size: 8px;
+      text-align: center;
+    }
+
+    .mini-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 3px;
+    }
+
+    .mini-cell {
+      aspect-ratio: 1 / 1;
+      border-radius: 3px;
+      background: #f1efeb;
+    }
+
+    .mini-cell.l1 { background: #e9e4fb; }
+    .mini-cell.l2 { background: #d5cbf8; }
+    .mini-cell.l3 { background: #b0a0ed; }
+    .mini-cell.l4 { background: #6d5acb; }
+    .mini-cell.is-padding { background: transparent; }
+
+    .all-view {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 28px;
+      min-height: 150px;
+      padding: 18px 22px;
+      border: 1px solid var(--line-soft);
+      border-radius: 14px;
+      background: linear-gradient(115deg, #fbfaf8 0%, #f8f5fb 100%);
+    }
+
+    .all-copy strong {
+      display: block;
+      margin-bottom: 5px;
+      color: #3e3848;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .all-copy p {
+      margin: 0;
+      color: #898292;
+      font-size: 11.5px;
+      line-height: 1.7;
+    }
+
+    .all-years {
+      display: flex;
+      align-items: flex-end;
+      gap: 26px;
+      height: 102px;
+      flex: 0 0 auto;
+      padding: 0 18px 0 4px;
+    }
+
+    .all-year {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 5px;
+      height: 100%;
+      min-width: 56px;
+    }
+
+    .all-bar {
+      width: 58px;
+      min-height: 10px;
+      border-radius: 8px 8px 4px 4px;
+      background: linear-gradient(180deg, #c7bbf5 0%, #e7e1fb 100%);
+    }
+
+    .all-year:last-child .all-bar {
+      background: linear-gradient(180deg, #7e6bd8 0%, #b8aaf1 100%);
+      box-shadow: 0 8px 18px -12px rgba(84, 64, 174, 0.6);
+    }
+
+    .all-year b {
+      color: #696175;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+    }
+
+    .all-year em {
+      color: #a29ba8;
+      font-size: 9.5px;
+      font-style: normal;
+      letter-spacing: 0.04em;
+    }
+
+    /* Activity footer ----------------------------------------------------- */
+
+    .activity-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-top: 13px;
+      padding-top: 12px;
+      border-top: 1px solid #f1eeea;
+      color: #8e8797;
+      font-size: 11.5px;
+      line-height: 1.65;
+    }
+
+    .legend {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+      color: #a49da9;
+      font-size: 10.5px;
+    }
+
+    .legend i {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      background: #f1efeb;
+    }
+
+    .legend i.l1 { background: #e9e4fb; }
+    .legend i.l2 { background: #d5cbf8; }
+    .legend i.l3 { background: #b0a0ed; }
+    .legend i.l4 { background: #6d5acb; }
+
+    /* AI motto ----------------------------------------------------------- */
+
+    .motto {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-top: 15px;
+      padding: 17px 19px 17px 18px;
+      overflow: hidden;
+      border: 1px solid rgba(108, 89, 207, 0.17);
+      border-radius: 16px;
+      background:
+        radial-gradient(260px 180px at 94% 8%, rgba(247, 190, 143, 0.25), transparent 70%),
+        linear-gradient(112deg, #f4f1ff 0%, #fbf7f4 56%, #fff4ea 100%);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.85) inset,
+        0 14px 28px -26px rgba(83, 63, 142, 0.42);
+    }
+
+    .motto::before {
+      content: "”";
+      position: absolute;
+      right: 128px;
+      bottom: -58px;
+      color: rgba(111, 90, 192, 0.07);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 164px;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .motto::after {
+      content: "";
+      position: absolute;
+      top: -46px;
+      left: 38%;
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.8), transparent 66%);
+      opacity: 0.7;
+      pointer-events: none;
+    }
+
+    .motto-icon {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: linear-gradient(138deg, #7562d8 0%, #9a81e4 56%, #e8a17c 118%);
+      color: #fff;
+      box-shadow:
+        0 9px 18px -9px rgba(84, 65, 172, 0.68),
+        0 1px 0 rgba(255, 255, 255, 0.3) inset;
+    }
+
+    .motto-icon svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .motto-body {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .motto-kicker {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 4px;
+      color: #6752c2;
+      font-size: 10.5px;
+      font-weight: 650;
+      letter-spacing: 0.075em;
+    }
+
+    .motto-kicker i {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: #c1b6d7;
+    }
+
+    .motto-kicker .motto-range {
+      color: #9a8d85;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+    }
+
+    .motto-quote {
+      margin: 0;
+      color: #2d2738;
+      font-family: var(--font-serif);
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.008em;
+      line-height: 1.58;
+      transition: opacity 220ms ease, transform 220ms ease;
+    }
+
+    .motto-quote.is-switching {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+
+    .motto-evidence {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px 8px;
+      margin: 6px 0 0;
+      color: #8d8080;
+      font-size: 11px;
+      line-height: 1.6;
+      transition: opacity 220ms ease;
+    }
+
+    .motto-evidence i {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: #cbbfbf;
+    }
+
+    .motto-actions {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .again-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 31px;
+      padding: 0 12px;
+      border: 1px solid rgba(108, 89, 207, 0.2);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.72);
+      color: #5f4bbb;
+      font-size: 11.5px;
+      font-weight: 600;
+      box-shadow: 0 3px 10px -8px rgba(78, 59, 148, 0.5);
+      transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+    }
+
+    .again-btn:hover {
+      border-color: rgba(108, 89, 207, 0.34);
+      background: #fff;
+    }
+
+    .again-btn:active {
+      transform: translateY(0.5px);
+    }
+
+    .again-btn svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    .motto-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: #968b97;
+      font-size: 10px;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+
+    .motto-note svg {
+      width: 10px;
+      height: 10px;
+      color: #aa9fd8;
+    }
+
+    /* Review main --------------------------------------------------------- */
+
+    .review-grid {
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      align-items: start;
+      gap: 20px;
+      margin-top: 16px;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .side-card {
+      padding: 17px 16px 16px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(37, 27, 60, 0.03);
+    }
+
+    .side-title {
+      margin: 0;
+      color: #322d3c;
+      font-size: 13px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+    }
+
+    .side-scope {
+      margin: 3px 0 13px;
+      color: #a39da9;
+      font-size: 10.5px;
+    }
+
+    .side-stats {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #f1eeea;
+    }
+
+    .side-stat {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .side-stat span {
+      color: #837c8c;
+      font-size: 11.5px;
+    }
+
+    .side-stat strong {
+      color: #302b3a;
+      font-size: 19px;
+      font-weight: 650;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .side-stat strong small {
+      margin-left: 2px;
+      color: #9c95a4;
+      font-size: 10px;
+      font-weight: 450;
+    }
+
+    .filter-group {
+      margin-top: 14px;
+    }
+
+    .filter-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 5px;
+      color: #8d8696;
+      font-size: 10px;
+      font-weight: 650;
+      letter-spacing: 0.09em;
+    }
+
+    .filter-head span {
+      color: #b1abb7;
+      font-weight: 450;
+      letter-spacing: 0;
+    }
+
+    .filter-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0;
+      color: #5b5565;
+      font-size: 11.5px;
+    }
+
+    .filter-option i {
+      width: 13px;
+      height: 13px;
+      border: 1px solid #cfc9d6;
+      border-radius: 4px;
+      background: #fff;
+    }
+
+    .source-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 0;
+      color: #5c5666;
+      font-size: 11.5px;
+    }
+
+    .source-option span:first-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .source-option em {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      min-width: 20px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #f5f3f0;
+      color: #978f9e;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-style: normal;
+      line-height: 1.8;
+    }
+
+    .readonly-note {
+      padding: 3px 4px 0;
+      color: #a59eab;
+      font-size: 10px;
+      line-height: 1.7;
+    }
+
+    .readonly-note div {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .readonly-note svg {
+      width: 10px;
+      height: 10px;
+    }
+
+    .results {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .search-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 13px;
+      border: 1px solid rgba(65, 52, 92, 0.17);
+      border-radius: 11px;
+      background: #fff;
+      color: #a097a7;
+      font-size: 12px;
+      box-shadow: 0 1px 2px rgba(37, 27, 60, 0.03);
+    }
+
+    .search-bar svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .results-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1px 2px 0;
+      color: #928b9b;
+      font-size: 11px;
+    }
+
+    .results-meta span:last-child {
+      color: #b0aab6;
+    }
+
+    .timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      margin-top: 3px;
+    }
+
+    .timeline[hidden] {
+      display: none;
+    }
+
+    .group-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 0 2px 8px;
+    }
+
+    .group-title {
+      color: #3b3545;
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+    }
+
+    .group-count {
+      color: #a69fad;
+      font-size: 10.5px;
+    }
+
+    .records {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .record {
+      position: relative;
+      display: grid;
+      grid-template-columns: 72px 10px minmax(0, 1fr);
+      gap: 0 10px;
+      padding: 12px 14px 12px 10px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(37, 27, 60, 0.03);
+    }
+
+    .record-time {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      height: 30px;
+      color: #9c95a4;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .record-rail {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-self: stretch;
+    }
+
+    .record-rail::before {
+      content: "";
+      position: absolute;
+      top: -21px;
+      bottom: -21px;
+      left: 50%;
+      width: 1px;
+      transform: translateX(-50%);
+      background: #ece8f1;
+    }
+
+    .record:first-child .record-rail::before {
+      top: 13px;
+    }
+
+    .record:last-child .record-rail::before {
+      bottom: auto;
+      height: 13px;
+    }
+
+    .record-dot {
+      position: relative;
+      z-index: 1;
+      width: 8px;
+      height: 8px;
+      margin-top: 11px;
+      border-radius: 50%;
+      background: #7a66d3;
+      box-shadow: 0 0 0 4px #f0ecfc;
+    }
+
+    .record-dot.is-warm {
+      background: #de9874;
+      box-shadow: 0 0 0 4px #fbeee5;
+    }
+
+    .record-body {
+      min-width: 0;
+    }
+
+    .record-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .record-source {
+      color: #322d3c;
+      font-size: 12px;
+      font-weight: 650;
+      line-height: 1.5;
+    }
+
+    .record-path {
+      margin-top: 1px;
+      color: #a49daa;
+      font-size: 10px;
+      line-height: 1.5;
+    }
+
+    .record-meta {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 20px;
+      padding: 0 5px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-pill.add { background: #e8f4ee; color: #257754; }
+    .stat-pill.del { background: #f8eaea; color: #b64545; }
+    .stat-pill.mod { background: #f8f0dc; color: #996b14; }
+
+    .ratio {
+      display: inline-flex;
+      width: 44px;
+      height: 5px;
+      margin-left: 2px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #f1efec;
+    }
+
+    .ratio i:nth-child(1) { width: 30%; background: #c49a39; }
+    .ratio i:nth-child(2) { width: 52%; background: #4b9a76; }
+    .ratio i:nth-child(3) { width: 18%; background: #c76565; }
+
+    .record-summary {
+      margin: 5px 0 0;
+      color: #5e5867;
+      font-size: 11.5px;
+      line-height: 1.68;
+    }
+
+    /* State specimens ----------------------------------------------------- */
+
+    .specimen {
+      margin-top: 42px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 28px;
+      margin: 0 2px 18px;
+    }
+
+    .section-head .eyebrow {
+      margin-bottom: 8px;
+      color: #84756b;
+    }
+
+    .section-title {
+      margin: 0;
+      color: #2b2732;
+      font-family: var(--font-serif);
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.005em;
+      line-height: 1.35;
+    }
+
+    .section-desc {
+      max-width: 610px;
+      margin: 0 0 4px;
+      color: #7c7484;
+      font-size: 12.5px;
+      line-height: 1.8;
+      text-align: right;
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .spec-card {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      padding: 15px;
+      border: 1px solid rgba(63, 49, 91, 0.105);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.72);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.8) inset,
+        0 18px 36px -32px rgba(48, 35, 80, 0.46);
+      backdrop-filter: blur(12px);
+    }
+
+    .spec-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 11px;
+    }
+
+    .spec-mode {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #5c4ab4;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.04em;
+    }
+
+    .spec-mode i {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      background: #ede8fc;
+      color: #6753c3;
+      font-size: 11px;
+      font-style: normal;
+      letter-spacing: 0;
+    }
+
+    .spec-range {
+      color: #958c9d;
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .spec-preview {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 80px;
+      margin-bottom: 11px;
+      padding: 10px 12px;
+      overflow: hidden;
+      border: 1px solid rgba(63, 49, 91, 0.06);
+      border-radius: 12px;
+      background: linear-gradient(180deg, #faf9f6 0%, #f6f3ef 100%);
+    }
+
+    .preview-label {
+      position: absolute;
+      top: 8px;
+      left: 10px;
+      color: #b1a9b6;
+      font-size: 8.5px;
+      letter-spacing: 0.08em;
+    }
+
+    .bar-preview {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      height: 46px;
+      margin-top: 10px;
+    }
+
+    .bar-col {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 3px;
+      height: 100%;
+      min-width: 0;
+    }
+
+    .bar-col b {
+      display: block;
+      width: 100%;
+      max-width: 22px;
+      min-height: 4px;
+      border-radius: 5px 5px 3px 3px;
+      background: linear-gradient(180deg, #8a77de 0%, #c8bcf5 100%);
+    }
+
+    .bar-col.is-zero b {
+      background: #e5e1ec;
+    }
+
+    .bar-col em {
+      color: #aba3b2;
+      font-size: 8px;
+      font-style: normal;
+      line-height: 1.2;
+    }
+
+    .month-preview-grid {
+      display: grid;
+      grid-template-columns: repeat(15, 1fr);
+      gap: 4px;
+      width: 100%;
+      margin-top: 8px;
+    }
+
+    .month-preview-grid i {
+      aspect-ratio: 1 / 1;
+      border-radius: 3px;
+      background: #f0ede8;
+    }
+
+    .month-preview-grid i.l1 { background: #e8e3fb; }
+    .month-preview-grid i.l2 { background: #d3c8f7; }
+    .month-preview-grid i.l3 { background: #ae9deb; }
+    .month-preview-grid i.l4 { background: #6d5acb; }
+
+    .year-preview {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 4px;
+      width: 100%;
+      height: 48px;
+      margin-top: 8px;
+    }
+
+    .year-preview b {
+      flex: 1;
+      min-width: 0;
+      border-radius: 4px 4px 2px 2px;
+      background: linear-gradient(180deg, #9b88e3 0%, #ddd4f8 100%);
+    }
+
+    .year-preview b:last-child {
+      background: linear-gradient(180deg, #7560d1 0%, #b9abef 100%);
+    }
+
+    .all-preview {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 24px;
+      width: 100%;
+      height: 48px;
+      margin-top: 8px;
+    }
+
+    .all-preview .all-preview-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 3px;
+      height: 100%;
+    }
+
+    .all-preview b {
+      width: 46px;
+      border-radius: 6px 6px 3px 3px;
+      background: linear-gradient(180deg, #c5b9f3 0%, #e9e4fb 100%);
+    }
+
+    .all-preview .all-preview-col:last-child b {
+      background: linear-gradient(180deg, #7560d1 0%, #c2b5f2 100%);
+    }
+
+    .all-preview em {
+      color: #a89faf;
+      font-size: 8px;
+      font-style: normal;
+      line-height: 1.2;
+    }
+
+    .spec-motto {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      padding: 13px 13px 12px;
+      border: 1px solid rgba(108, 89, 207, 0.14);
+      border-radius: 13px;
+      background:
+        radial-gradient(150px 100px at 100% 0%, rgba(247, 190, 143, 0.2), transparent 72%),
+        linear-gradient(118deg, #f4f1ff 0%, #fbf7f4 58%, #fff4ea 100%);
+    }
+
+    .spec-kicker {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 6px;
+      color: #6c57c4;
+      font-size: 9.5px;
+      font-weight: 650;
+      letter-spacing: 0.06em;
+    }
+
+    .spec-kicker svg {
+      width: 11px;
+      height: 11px;
+    }
+
+    .spec-quote {
+      margin: 0;
+      color: #302a3b;
+      font-family: var(--font-serif);
+      font-size: 16.5px;
+      font-weight: 600;
+      letter-spacing: 0.005em;
+      line-height: 1.67;
+      text-wrap: balance;
+    }
+
+    .spec-evidence {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 3px 6px;
+      margin: 9px 0 0;
+      padding-top: 8px;
+      border-top: 1px solid rgba(108, 89, 207, 0.11);
+      color: #91858b;
+      font-size: 9.5px;
+      line-height: 1.5;
+    }
+
+    .spec-evidence i {
+      width: 2px;
+      height: 2px;
+      border-radius: 50%;
+      background: #c8bcbc;
+    }
+
+    .spec-tone {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 8px;
+      color: #a096a0;
+      font-size: 9.5px;
+    }
+
+    .spec-tone b {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #8a76db;
+    }
+
+    .spec-tone.is-warm b { background: #e0a17e; }
+    .spec-tone.is-green b { background: #7fae9e; }
+
+    .board-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      margin-top: 20px;
+      padding: 0 3px;
+      color: #948a92;
+      font-size: 10.5px;
+      line-height: 1.7;
+    }
+
+    .empty-tip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border: 1px solid rgba(76, 61, 108, 0.09);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.46);
+      color: #82768e;
+      white-space: nowrap;
+    }
+
+    .empty-tip svg {
+      width: 12px;
+      height: 12px;
+      color: #a396d8;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.001ms !important;
+        animation-duration: 0.001ms !important;
+      }
+    }
+
+    @media (max-width: 1300px) {
+      .board {
+        width: 100%;
+        padding: 36px 24px 32px;
+      }
+
+      .app-review {
+        max-width: none;
+      }
+
+      .spec-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 900px) {
+      .board-head,
+      .section-head {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .board-meta {
+        align-items: flex-start;
+      }
+
+      .board-title {
+        font-size: 34px;
+      }
+
+      .section-desc {
+        text-align: left;
+      }
+
+      .review-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .activity-head {
+        flex-wrap: wrap;
+      }
+
+      .motto {
+        align-items: flex-start;
+        flex-wrap: wrap;
+      }
+
+      .motto-actions {
+        flex-direction: row;
+        align-items: center;
+        width: 100%;
+        padding-left: 60px;
+      }
+
+      .spec-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="board">
+    <header class="board-head">
+      <div>
+        <div class="brand-line">
+          <span class="brand-glyph" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M11.2 2.6c.25-.7 1.25-.7 1.5 0l1.86 5.24c.1.3.34.53.63.64l5.23 1.86c.7.25.7 1.25 0 1.5l-5.23 1.86c-.3.1-.53.34-.63.64l-1.86 5.23c-.25.7-1.25.7-1.5 0l-1.86-5.23a.97.97 0 0 0-.64-.64L3.47 11.84c-.7-.25-.7-1.25 0-1.5l5.23-1.86c.3-.1.54-.34.64-.64L11.2 2.6Z"/>
+              <path d="M18.6 15.3c.14-.4.72-.4.86 0l.66 1.85c.05.17.19.3.35.36l1.85.66c.4.14.4.72 0 .86l-1.85.65a.55.55 0 0 0-.35.36l-.66 1.86c-.14.4-.72.4-.86 0l-.65-1.86a.55.55 0 0 0-.36-.36l-1.86-.65c-.4-.14-.4-.72 0-.86l1.86-.66c.17-.05.3-.19.36-.36l.65-1.85Z" opacity=".72"/>
+            </svg>
+          </span>
+          <p class="eyebrow">Record My Learning · Review View Concept</p>
+        </div>
+        <h1 class="board-title">把走过的路，<em>温柔地写回给你。</em></h1>
+        <p class="board-sub">在「活跃记录」下方加入一枚 AI 回顾寄语：跟着所选时间范围变化，把这一周、这一月、这一年的改动，收束成一句简短、温暖、不催促的话。</p>
+      </div>
+      <div class="board-meta">
+        <span class="meta-pill">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M11.2 2.6c.25-.7 1.25-.7 1.5 0l1.86 5.24c.1.3.34.53.63.64l5.23 1.86c.7.25.7 1.25 0 1.5l-5.23 1.86c-.3.1-.53.34-.63.64l-1.86 5.23c-.25.7-1.25.7-1.5 0l-1.86-5.23a.97.97 0 0 0-.64-.64L3.47 11.84c-.7-.25-.7-1.25 0-1.5l5.23-1.86c.3-.1.54-.34.64-.64L11.2 2.6Z"/>
+          </svg>
+          回顾视图 · AI 寄语
+        </span>
+        <span class="meta-note">界面概念稿 V1 · 可点击切换视图与「换一句」</span>
+      </div>
+    </header>
+
+    <section class="app-window" aria-label="回顾视图效果预览">
+      <div class="app-chrome">
+        <div class="chrome-left">
+          <span class="chrome-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.2 2.6c.25-.7 1.25-.7 1.5 0l1.86 5.24c.1.3.34.53.63.64l5.23 1.86c.7.25.7 1.25 0 1.5l-5.23 1.86c-.3.1-.53.34-.63.64l-1.86 5.23c-.25.7-1.25.7-1.5 0l-1.86-5.23a.97.97 0 0 0-.64-.64L3.47 11.84c-.7-.25-.7-1.25 0-1.5l5.23-1.86c.3-.1.54-.34.64-.64L11.2 2.6Z"/></svg>
+          </span>
+          <span class="chrome-app">Record My Learning</span>
+          <span class="chrome-divider"></span>
+          <span class="chrome-tab"><i></i>回顾</span>
+        </div>
+        <div class="chrome-right">
+          <span class="sample-pill">示例数据 · 预览</span>
+        </div>
+      </div>
+
+      <div class="app-content">
+        <div class="app-review">
+          <header class="review-head">
+            <div>
+              <div class="review-overline"><i></i>REVIEW · 回顾</div>
+              <h2 class="review-title">回顾</h2>
+              <p class="review-subtitle">从月度记录里，看见自己的学习轨迹。</p>
+            </div>
+            <div class="review-actions">
+              <button class="btn btn-primary" type="button" aria-label="导出记录">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/>
+                </svg>
+                导出记录
+              </button>
+              <button class="btn" type="button" aria-label="刷新">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>
+                </svg>
+                刷新
+              </button>
+            </div>
+          </header>
+
+          <section class="activity-card" aria-label="活跃记录与 AI 回顾寄语">
+            <div class="activity-head">
+              <div class="activity-title-row">
+                <h3 class="activity-title">
+                  <span class="activity-title-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+                  活跃记录
+                </h3>
+                <div class="activity-tabs" role="tablist" aria-label="活跃记录时间视图">
+                  <button class="activity-tab" type="button" role="tab" data-mode="week" aria-selected="false">周</button>
+                  <button class="activity-tab is-active" type="button" role="tab" data-mode="month" aria-selected="true">月</button>
+                  <button class="activity-tab" type="button" role="tab" data-mode="year" aria-selected="false">年</button>
+                  <button class="activity-tab" type="button" role="tab" data-mode="all" aria-selected="false">全部</button>
+                </div>
+              </div>
+              <div class="activity-controls" id="activityControls">
+                <button class="nav-btn" type="button" aria-label="上一时段">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <span class="range-label" id="rangeLabel">2026 年 12 月</span>
+                <button class="nav-btn" type="button" aria-label="下一时段">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+                <button class="today-btn" type="button">今天</button>
+              </div>
+            </div>
+
+            <div id="activityView" aria-live="polite"></div>
+
+            <div class="activity-foot">
+              <span id="activityFoot">本月 62 条记录 · 21 天有记录 · 按每日标题统计</span>
+              <span class="legend" aria-label="活跃强度图例：少到多">
+                少
+                <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>
+                多
+              </span>
+            </div>
+
+            <div class="motto" role="note" aria-label="AI 回顾寄语">
+              <span class="motto-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M11.2 2.6c.25-.7 1.25-.7 1.5 0l1.86 5.24c.1.3.34.53.63.64l5.23 1.86c.7.25.7 1.25 0 1.5l-5.23 1.86c-.3.1-.53.34-.63.64l-1.86 5.23c-.25.7-1.25.7-1.5 0l-1.86-5.23a.97.97 0 0 0-.64-.64L3.47 11.84c-.7-.25-.7-1.25 0-1.5l5.23-1.86c.3-.1.54-.34.64-.64L11.2 2.6Z"/>
+                  <path d="M18.6 15.3c.14-.4.72-.4.86 0l.66 1.85c.05.17.19.3.35.36l1.85.66c.4.14.4.72 0 .86l-1.85.65a.55.55 0 0 0-.35.36l-.66 1.86c-.14.4-.72.4-.86 0l-.65-1.86a.55.55 0 0 0-.36-.36l-1.86-.65c-.4-.14-.4-.72 0-.86l1.86-.66c.17-.05.3-.19.36-.36l.65-1.85Z" opacity=".72"/>
+                </svg>
+              </span>
+              <div class="motto-body">
+                <div class="motto-kicker">
+                  AI 回顾寄语
+                  <i></i>
+                  <span class="motto-range" id="mottoRange">本月</span>
+                </div>
+                <p class="motto-quote" id="mottoQuote">这个月，你一遍遍打磨笔记，让想法有了答案。</p>
+                <p class="motto-evidence" id="mottoEvidence">
+                  <span>21 个活跃日</span><i></i><span>62 次记录</span><i></i><span>9 篇笔记</span>
+                </p>
+              </div>
+              <div class="motto-actions">
+                <button class="again-btn" id="againBtn" type="button" aria-label="换一句寄语">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>
+                  </svg>
+                  换一句
+                </button>
+                <span class="motto-note">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M11.2 2.6c.25-.7 1.25-.7 1.5 0l1.86 5.24c.1.3.34.53.63.64l5.23 1.86c.7.25.7 1.25 0 1.5l-5.23 1.86c-.3.1-.53.34-.63.64l-1.86 5.23c-.25.7-1.25.7-1.5 0l-1.86-5.23a.97.97 0 0 0-.64-.64L3.47 11.84c-.7-.25-.7-1.25 0-1.5l5.23-1.86c.3-.1.54-.34.64-.64L11.2 2.6Z"/>
+                  </svg>
+                  基于所选范围的改动生成
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <div class="review-grid">
+            <aside class="sidebar" aria-label="范围概览与筛选">
+              <div class="side-card">
+                <h3 class="side-title">当前范围概览</h3>
+                <p class="side-scope" id="sideScope">2026 年 12 月</p>
+                <div class="side-stats">
+                  <div class="side-stat"><span>记录条数</span><strong><span id="statRecords">62</span><small>条</small></strong></div>
+                  <div class="side-stat"><span>涉及笔记</span><strong><span id="statNotes">9</span><small>篇有更新</small></strong></div>
+                  <div class="side-stat"><span>净变化字数</span><strong><span id="statNet">8,420</span><small>字</small></strong></div>
+                </div>
+                <div class="filter-group">
+                  <div class="filter-head">状态 <span>可多选</span></div>
+                  <div class="filter-option"><i></i>已删除</div>
+                  <div class="filter-option"><i></i>合并</div>
+                  <div class="filter-option"><i></i>同步前快照</div>
+                </div>
+                <div class="filter-group">
+                  <div class="filter-head">来源笔记 <span>前 5 篇</span></div>
+                  <div class="source-option"><span>如何阅读一本书</span><em>18</em></div>
+                  <div class="source-option"><span>Obsidian 工作流</span><em>14</em></div>
+                  <div class="source-option"><span>听力精听 Day 12</span><em>11</em></div>
+                  <div class="source-option"><span>界面细节备忘</span><em>9</em></div>
+                  <div class="source-option"><span>12 月复盘</span><em>6</em></div>
+                </div>
+              </div>
+              <div class="readonly-note">
+                <div>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                  只读 · 记录不会被修改
+                </div>
+                <div style="padding-left: 15px;">AI 寄语仅基于当前范围生成</div>
+              </div>
+            </aside>
+
+            <section class="results" aria-label="记录时间线">
+              <div class="search-bar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+                搜索笔记名、路径或摘要…
+              </div>
+              <div class="results-meta">
+                <span id="resultsCount">共 62 条记录 · 2026 年 12 月</span>
+                <span>最新在前</span>
+              </div>
+
+              <div class="timeline" id="timelineDefault">
+                <section>
+                  <div class="group-head">
+                    <span class="group-title">2026-12-30 · 周三</span>
+                    <span class="group-count">2 条记录</span>
+                  </div>
+                  <div class="records">
+                    <article class="record">
+                      <span class="record-time">16:42</span>
+                      <span class="record-rail" aria-hidden="true"><span class="record-dot"></span></span>
+                      <div class="record-body">
+                        <div class="record-top">
+                          <div>
+                            <div class="record-source">12 月复盘</div>
+                            <div class="record-path">Journal/12 月复盘.md</div>
+                          </div>
+                          <div class="record-meta">
+                            <span class="stat-pill add">+186</span>
+                            <span class="stat-pill del">−24</span>
+                            <span class="stat-pill mod">~63</span>
+                            <span class="ratio" aria-hidden="true"><i></i><i></i><i></i></span>
+                          </div>
+                        </div>
+                        <p class="record-summary">把这一月的阅读笔记按主题重新串联，补充了「输出是最好的输入」一节，并把遗留问题移到下周计划。</p>
+                      </div>
+                    </article>
+                    <article class="record">
+                      <span class="record-time">10:15</span>
+                      <span class="record-rail" aria-hidden="true"><span class="record-dot is-warm"></span></span>
+                      <div class="record-body">
+                        <div class="record-top">
+                          <div>
+                            <div class="record-source">Obsidian 工作流</div>
+                            <div class="record-path">Project/Obsidian 工作流.md</div>
+                          </div>
+                          <div class="record-meta">
+                            <span class="stat-pill add">+94</span>
+                            <span class="stat-pill del">−8</span>
+                            <span class="stat-pill mod">~21</span>
+                            <span class="ratio" aria-hidden="true"><i></i><i></i><i></i></span>
+                          </div>
+                        </div>
+                        <p class="record-summary">整理了月度记录的归档流程，补充模板示例与快捷键说明，删掉了重复的旧步骤。</p>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+                <section>
+                  <div class="group-head">
+                    <span class="group-title">2026-12-29 · 周二</span>
+                    <span class="group-count">3 条记录</span>
+                  </div>
+                  <div class="records">
+                    <article class="record">
+                      <span class="record-time">21:08</span>
+                      <span class="record-rail" aria-hidden="true"><span class="record-dot"></span></span>
+                      <div class="record-body">
+                        <div class="record-top">
+                          <div>
+                            <div class="record-source">如何阅读一本书</div>
+                            <div class="record-path">Reading/如何阅读一本书.md</div>
+                          </div>
+                          <div class="record-meta">
+                            <span class="stat-pill add">+142</span>
+                            <span class="stat-pill del">−16</span>
+                            <span class="stat-pill mod">~38</span>
+                            <span class="ratio" aria-hidden="true"><i></i><i></i><i></i></span>
+                          </div>
+                        </div>
+                        <p class="record-summary">重写了「主题阅读」一节的例子，把三个来源的结论合并成一张对照表，观点更清楚了。</p>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+              </div>
+
+              <div class="timeline" id="timelineWeek" hidden>
+                <section>
+                  <div class="group-head">
+                    <span class="group-title">2026-12-16 · 周三</span>
+                    <span class="group-count">5 条记录</span>
+                  </div>
+                  <div class="records">
+                    <article class="record">
+                      <span class="record-time">20:12</span>
+                      <span class="record-rail" aria-hidden="true"><span class="record-dot"></span></span>
+                      <div class="record-body">
+                        <div class="record-top">
+                          <div>
+                            <div class="record-source">如何阅读一本书</div>
+                            <div class="record-path">Reading/如何阅读一本书.md</div>
+                          </div>
+                          <div class="record-meta">
+                            <span class="stat-pill add">+142</span>
+                            <span class="stat-pill del">−16</span>
+                            <span class="stat-pill mod">~38</span>
+                            <span class="ratio" aria-hidden="true"><i></i><i></i><i></i></span>
+                          </div>
+                        </div>
+                        <p class="record-summary">重写了「主题阅读」一节的例子，把三个来源的结论合并成一张对照表，观点更清楚了。</p>
+                      </div>
+                    </article>
+                    <article class="record">
+                      <span class="record-time">09:40</span>
+                      <span class="record-rail" aria-hidden="true"><span class="record-dot is-warm"></span></span>
+                      <div class="record-body">
+                        <div class="record-top">
+                          <div>
+                            <div class="record-source">听力精听 Day 12</div>
+                            <div class="record-path">English/听力精听 Day 12.md</div>
+                          </div>
+                          <div class="record-meta">
+                            <span class="stat-pill add">+76</span>
+                            <span class="stat-pill del">−5</span>
+                            <span class="stat-pill mod">~19</span>
+                            <span class="ratio" aria-hidden="true"><i></i><i></i><i></i></span>
+                          </div>
+                        </div>
+                        <p class="record-summary">补充了连读与弱读标记，把听错的三处单词重新核对，并加了一句自己的例句。</p>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="specimen" aria-label="不同时间范围的 AI 寄语示例">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">One voice · Every time range</p>
+          <h2 class="section-title">同一份认真，换一种温柔的说法</h2>
+        </div>
+        <p class="section-desc">寄语随所选范围自动改写：记录密集时回看具体的成长，记录稀疏时轻轻鼓励，留白时也不催促。文案始终不超过两行，数据留在下方可核对。</p>
+      </div>
+
+      <div class="spec-grid">
+        <article class="spec-card">
+          <div class="spec-top">
+            <span class="spec-mode"><i>周</i>本周寄语</span>
+            <span class="spec-range">12.14 — 12.20</span>
+          </div>
+          <div class="spec-preview" aria-hidden="true">
+            <span class="preview-label">7 DAYS</span>
+            <div class="bar-preview">
+              <div class="bar-col"><b style="height: 38%"></b><em>一</em></div>
+              <div class="bar-col"><b style="height: 66%"></b><em>二</em></div>
+              <div class="bar-col"><b style="height: 84%"></b><em>三</em></div>
+              <div class="bar-col"><b style="height: 52%"></b><em>四</em></div>
+              <div class="bar-col"><b style="height: 38%"></b><em>五</em></div>
+              <div class="bar-col is-zero"><b style="height: 9%"></b><em>六</em></div>
+              <div class="bar-col is-zero"><b style="height: 9%"></b><em>日</em></div>
+            </div>
+          </div>
+          <div class="spec-motto">
+            <div class="spec-kicker">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.2 2.6c.25-.7 1.25-.7 1.5 0l1.86 5.24c.1.3.34.53.63.64l5.23 1.86c.7.25.7 1.25 0 1.5l-5.23 1.86c-.3.1-.53.34-.63.64l-1.86 5.23c-.25.7-1.25.7-1.5 0l-1.86-5.23a.97.97 0 0 0-.64-.64L3.47 11.84c-.7-.25-.7-1.25 0-1.5l5.23-1.86c.3-.1.54-.34.64-.64L11.2 2.6Z"/></svg>
+              AI 回顾寄语 · 本周
+            </div>
+            <p class="spec-quote">这一周，你把零散的思考，写成了更清晰的句子。</p>
+            <p class="spec-evidence"><span>5 个活跃日</span><i></i><span>16 次记录</span><i></i><span>6 篇笔记</span></p>
+          </div>
+          <span class="spec-tone"><b></b>有节奏的一周 · 肯定具体进步</span>
+        </article>
+
+        <article class="spec-card">
+          <div class="spec-top">
+            <span class="spec-mode"><i>月</i>本月寄语</span>
+            <span class="spec-range">2026 年 12 月</span>
+          </div>
+          <div class="spec-preview" aria-hidden="true">
+            <span class="preview-label">30 DAYS</span>
+            <div class="month-preview-grid">
+              <i class="l2"></i><i class="l3"></i><i class="l1"></i><i class="l2"></i><i></i><i></i><i class="l1"></i><i class="l2"></i><i class="l4"></i><i class="l2"></i><i class="l1"></i><i></i><i></i><i class="l1"></i><i class="l3"></i>
+              <i class="l3"></i><i class="l2"></i><i class="l1"></i><i></i><i></i><i class="l2"></i><i class="l1"></i><i class="l2"></i><i class="l1"></i><i></i><i></i><i></i><i class="l1"></i><i class="l2"></i><i class="l1"></i>
+            </div>
+          </div>
+          <div class="spec-motto">
+            <div class="spec-kicker">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.2 2.6c.25-.7 1.25-.7 1.5 0l1.86 5.24c.1.3.34.53.63.64l5.23 1.86c.7.25.7 1.25 0 1.5l-5.23 1.86c-.3.1-.53.34-.63.64l-1.86 5.23c-.25.7-1.25.7-1.5 0l-1.86-5.23a.97.97 0 0 0-.64-.64L3.47 11.84c-.7-.25-.7-1.25 0-1.5l5.23-1.86c.3-.1.54-.34.64-.64L11.2 2.6Z"/></svg>
+              AI 回顾寄语 · 本月
+            </div>
+            <p class="spec-quote">这个月，你一遍遍打磨笔记，让想法有了答案。</p>
+            <p class="spec-evidence"><span>21 个活跃日</span><i></i><span>62 次记录</span><i></i><span>9 篇笔记</span></p>
+          </div>
+          <span class="spec-tone"><b></b>稳定投入的一月 · 回看具体改变</span>
+        </article>
+
+        <article class="spec-card">
+          <div class="spec-top">
+            <span class="spec-mode"><i>年</i>本年寄语</span>
+            <span class="spec-range">2026 年</span>
+          </div>
+          <div class="spec-preview" aria-hidden="true">
+            <span class="preview-label">12 MONTHS</span>
+            <div class="year-preview">
+              <b style="height: 50%"></b><b style="height: 44%"></b><b style="height: 56%"></b><b style="height: 53%"></b><b style="height: 47%"></b><b style="height: 50%"></b><b style="height: 41%"></b><b style="height: 44%"></b><b style="height: 56%"></b><b style="height: 66%"></b><b style="height: 70%"></b><b style="height: 96%"></b>
+            </div>
+          </div>
+          <div class="spec-motto">
+            <div class="spec-kicker">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.2 2.6c.25-.7 1.25-.7 1.5 0l1.86 5.24c.1.3.34.53.63.64l5.23 1.86c.7.25.7 1.25 0 1.5l-5.23 1.86c-.3.1-.53.34-.63.64l-1.86 5.23c-.25.7-1.25.7-1.5 0l-1.86-5.23a.97.97 0 0 0-.64-.64L3.47 11.84c-.7-.25-.7-1.25 0-1.5l5.23-1.86c.3-.1.54-.34.64-.64L11.2 2.6Z"/></svg>
+              AI 回顾寄语 · 这一年
+            </div>
+            <p class="spec-quote">这一年，你在阅读与写作之间，走了很远的路。</p>
+            <p class="spec-evidence"><span>156 个活跃日</span><i></i><span>428 次记录</span><i></i><span>24 篇笔记</span></p>
+          </div>
+          <span class="spec-tone is-warm"><b></b>长程回望 · 看见持续的力量</span>
+        </article>
+
+        <article class="spec-card">
+          <div class="spec-top">
+            <span class="spec-mode"><i>全</i>全部时间寄语</span>
+            <span class="spec-range">全部时间</span>
+          </div>
+          <div class="spec-preview" aria-hidden="true">
+            <span class="preview-label">ALL TIME</span>
+            <div class="all-preview">
+              <div class="all-preview-col"><b style="height: 42%"></b><em>2024</em></div>
+              <div class="all-preview-col"><b style="height: 74%"></b><em>2025</em></div>
+              <div class="all-preview-col"><b style="height: 90%"></b><em>2026</em></div>
+            </div>
+          </div>
+          <div class="spec-motto">
+            <div class="spec-kicker">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.2 2.6c.25-.7 1.25-.7 1.5 0l1.86 5.24c.1.3.34.53.63.64l5.23 1.86c.7.25.7 1.25 0 1.5l-5.23 1.86c-.3.1-.53.34-.63.64l-1.86 5.23c-.25.7-1.25.7-1.5 0l-1.86-5.23a.97.97 0 0 0-.64-.64L3.47 11.84c-.7-.25-.7-1.25 0-1.5l5.23-1.86c.3-.1.54-.34.64-.64L11.2 2.6Z"/></svg>
+              AI 回顾寄语 · 全部时间
+            </div>
+            <p class="spec-quote">一路写来，你已经把热爱变成了日常。</p>
+            <p class="spec-evidence"><span>268 个活跃日</span><i></i><span>1,024 次记录</span><i></i><span>38 篇笔记</span></p>
+          </div>
+          <span class="spec-tone is-green"><b></b>长线陪伴 · 肯定整段旅程</span>
+        </article>
+      </div>
+    </section>
+
+    <footer class="board-foot">
+      <span>说明：概念稿中的记录、数字与寄语均为示例数据；正式实现时，寄语将由所选时间范围内的真实改动与统计生成，并建议沿用现有主题变量适配浅色 / 深色主题。</span>
+      <span class="empty-tip">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.2 2.6c.25-.7 1.25-.7 1.5 0l1.86 5.24c.1.3.34.53.63.64l5.23 1.86c.7.25.7 1.25 0 1.5l-5.23 1.86c-.3.1-.53.34-.63.64l-1.86 5.23c-.25.7-1.25.7-1.5 0l-1.86-5.23a.97.97 0 0 0-.64-.64L3.47 11.84c-.7-.25-.7-1.25 0-1.5l5.23-1.86c.3-.1.54-.34.64-.64L11.2 2.6Z"/></svg>
+        留白时：这一页暂且留白，等你轻轻落下一笔。
+      </span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var MONTH_COUNTS = [3, 5, 2, 4, 0, 0, 1, 4, 6, 3, 2, 0, 0, 2, 4, 5, 3, 2, 0, 0, 3, 1, 4, 1, 0, 0, 0, 2, 3, 2];
+      var YEAR_MONTH_TOTALS = [32, 28, 36, 34, 30, 32, 26, 28, 36, 42, 42, 62];
+      var YEAR_MONTH_DAYS = [13, 11, 14, 13, 11, 12, 9, 10, 13, 15, 15, 21];
+      var WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+
+      var DATA = {
+        week: {
+          range: "2026 年 12 月 14 日 – 12 月 20 日",
+          scope: "2026 年 12 月 14 日 – 12 月 20 日",
+          foot: "本周 16 条记录 · 5 天有记录 · 按每日标题统计",
+          records: 16,
+          notes: 6,
+          net: 2380,
+          mottoRange: "本周",
+          evidence: ["5 个活跃日", "16 次记录", "6 篇笔记"],
+          quotes: [
+            "这一周，你把零散的思考，写成了更清晰的句子。",
+            "这一周，你在 5 个平凡的日子里，攒下了 16 次认真。",
+            "慢慢写，稳稳走。这一周的你，值得被记住。"
+          ]
+        },
+        month: {
+          range: "2026 年 12 月",
+          scope: "2026 年 12 月",
+          foot: "本月 62 条记录 · 21 天有记录 · 按每日标题统计",
+          records: 62,
+          notes: 9,
+          net: 8420,
+          mottoRange: "本月",
+          evidence: ["21 个活跃日", "62 次记录", "9 篇笔记"],
+          quotes: [
+            "这个月，你一遍遍打磨笔记，让想法有了答案。",
+            "这个月，你在阅读与写作里，留下了 62 次认真。",
+            "21 天的落笔，把 12 月写成了有重量的一页。"
+          ]
+        },
+        year: {
+          range: "2026 年",
+          scope: "2026 年",
+          foot: "2026 年 · 428 条记录 · 156 天有记录 · 按每日标题统计",
+          records: 428,
+          notes: 24,
+          net: 56780,
+          mottoRange: "这一年",
+          evidence: ["156 个活跃日", "428 次记录", "24 篇笔记"],
+          quotes: [
+            "这一年，你在阅读与写作之间，走了很远的路。",
+            "这一年，你用 428 次落笔，把热爱写成了日常。",
+            "156 个有记录的日子，每一页都算数。"
+          ]
+        },
+        all: {
+          range: "全部时间",
+          scope: "全部时间",
+          foot: "全部时间 · 共 1,024 条记录 · 按每日标题统计",
+          records: 1024,
+          notes: 38,
+          net: 128460,
+          mottoRange: "全部时间",
+          evidence: ["268 个活跃日", "1,024 次记录", "38 篇笔记"],
+          quotes: [
+            "一路写来，你已经把热爱变成了日常。",
+            "回头看，每一次小小的改动，都在把你带向更远的地方。",
+            "这一路没有白写，1024 次落笔都算数。"
+          ]
+        }
+      };
+
+      var state = { mode: "month", quoteIndex: 0 };
+      var tabs = Array.prototype.slice.call(document.querySelectorAll(".activity-tab"));
+      var viewEl = document.getElementById("activityView");
+      var rangeLabel = document.getElementById("rangeLabel");
+      var controls = document.getElementById("activityControls");
+      var footEl = document.getElementById("activityFoot");
+      var quoteEl = document.getElementById("mottoQuote");
+      var evidenceEl = document.getElementById("mottoEvidence");
+      var mottoRangeEl = document.getElementById("mottoRange");
+      var sideScope = document.getElementById("sideScope");
+      var statRecords = document.getElementById("statRecords");
+      var statNotes = document.getElementById("statNotes");
+      var statNet = document.getElementById("statNet");
+      var resultsCount = document.getElementById("resultsCount");
+      var timelineDefault = document.getElementById("timelineDefault");
+      var timelineWeek = document.getElementById("timelineWeek");
+      var againBtn = document.getElementById("againBtn");
+
+      function levelOf(count) {
+        if (count <= 0) return 0;
+        if (count <= 2) return 1;
+        if (count <= 3) return 2;
+        if (count <= 5) return 3;
+        return 4;
+      }
+
+      function daysInMonth(year, monthIndex) {
+        return new Date(year, monthIndex + 1, 0).getDate();
+      }
+
+      function buildSyntheticMonth(monthIndex) {
+        var total = YEAR_MONTH_TOTALS[monthIndex];
+        var targetDays = YEAR_MONTH_DAYS[monthIndex];
+        var days = daysInMonth(2026, monthIndex);
+        var counts = new Array(days).fill(0);
+        var chosen = {};
+        var picked = 0;
+        for (var i = 0; i < targetDays; i += 1) {
+          var index = Math.round((i * (days - 1)) / Math.max(1, targetDays - 1));
+          while (chosen[index] && index < days - 1) index += 1;
+          while (chosen[index] && index > 0) index -= 1;
+          if (!chosen[index]) {
+            chosen[index] = true;
+            counts[index] = 1;
+            picked += 1;
+          }
+        }
+        var remaining = total - picked;
+        var cursor = 0;
+        var weights = [0, 2, 1, 3, 2, 4, 1, 3, 2, 1, 3, 2];
+        var guard = 0;
+        while (remaining > 0 && guard < 4000) {
+          var active = [];
+          for (var d = 0; d < days; d += 1) {
+            if (counts[d] > 0) active.push(d);
+          }
+          if (!active.length) break;
+          var day = active[cursor % active.length];
+          counts[day] += 1;
+          remaining -= 1;
+          cursor += weights[(guard + monthIndex) % weights.length] + 1;
+          guard += 1;
+        }
+        return counts;
+      }
+
+      function renderMonth() {
+        var counts = MONTH_COUNTS;
+        var firstWeekday = (new Date(2026, 11, 1).getDay() + 6) % 7;
+        var html = '<div class="month-wrap">';
+        html += '<div class="month-weekdays">' + WEEKDAYS.map(function (d) { return "<span>" + d + "</span>"; }).join("") + "</div>";
+        html += '<div class="month-grid">';
+        for (var p = 0; p < firstWeekday; p += 1) {
+          html += '<span class="day-cell is-padding" aria-hidden="true"></span>';
+        }
+        counts.forEach(function (count, index) {
+          var day = index + 1;
+          var level = levelOf(count);
+          var cls = "day-cell " + (level === 0 ? "is-empty " : "l" + level + " ");
+          if (day === 30) cls += "is-today ";
+          html += '<div class="' + cls + '" title="12 月 ' + day + ' 日 · ' + count + ' 条记录">';
+          html += '<span class="day-num">' + day + "</span>";
+          if (day === 30) html += '<span class="today-tag">今天</span>';
+          if (count > 0) html += '<span class="day-count">' + count + "</span>";
+          html += "</div>";
+        });
+        var used = firstWeekday + counts.length;
+        var trailing = (7 - (used % 7)) % 7;
+        for (var t = 0; t < trailing; t += 1) {
+          html += '<span class="day-cell is-padding" aria-hidden="true"></span>';
+        }
+        html += "</div></div>";
+        return html;
+      }
+
+      function renderWeek() {
+        var counts = [2, 4, 5, 3, 2, 0, 0];
+        var dates = [14, 15, 16, 17, 18, 19, 20];
+        var html = '<div class="week-grid">';
+        counts.forEach(function (count, index) {
+          var level = levelOf(count);
+          var cls = "week-cell " + (level ? "l" + level : "is-empty");
+          html += '<div class="' + cls + '">';
+          html += '<span class="week-day">周' + WEEKDAYS[index] + "</span>";
+          html += '<span class="week-num">' + dates[index] + "</span>";
+          html += '<span class="week-cnt">' + count + " 条</span>";
+          html += "</div>";
+        });
+        html += "</div>";
+        return html;
+      }
+
+      function renderYear() {
+        var html = '<div class="year-grid">';
+        for (var m = 0; m < 12; m += 1) {
+          var counts = m === 11 ? MONTH_COUNTS : buildSyntheticMonth(m);
+          var total = counts.reduce(function (a, b) { return a + b; }, 0);
+          var firstWeekday = (new Date(2026, m, 1).getDay() + 6) % 7;
+          html += '<section class="mini-month">';
+          html += '<div class="mini-head"><strong>' + (m + 1) + ' 月</strong><span>' + total + " 条</span></div>";
+          html += '<div class="mini-weekdays">' + WEEKDAYS.map(function (d) { return "<span>" + d + "</span>"; }).join("") + "</div>";
+          html += '<div class="mini-grid">';
+          for (var p = 0; p < firstWeekday; p += 1) {
+            html += '<span class="mini-cell is-padding"></span>';
+          }
+          counts.forEach(function (count) {
+            var level = levelOf(count);
+            html += '<span class="mini-cell' + (level ? " l" + level : "") + '"></span>';
+          });
+          var used = firstWeekday + counts.length;
+          var trailing = (7 - (used % 7)) % 7;
+          for (var t = 0; t < trailing; t += 1) {
+            html += '<span class="mini-cell is-padding"></span>';
+          }
+          html += "</div></section>";
+        }
+        html += "</div>";
+        return html;
+      }
+
+      function renderAll() {
+        return [
+          '<div class="all-view">',
+          '  <div class="all-copy">',
+          '    <strong>全部时间 · 共 1,024 条记录</strong>',
+          '    <p>从 2024 年的第一行，到今天的 2026 年 12 月 30 日，<br>你在 38 篇笔记里，留下了 268 个有记录的日子。</p>',
+          "  </div>",
+          '  <div class="all-years" aria-hidden="true">',
+          '    <div class="all-year"><div class="all-bar" style="height: 44%"></div><b>212</b><em>2024</em></div>',
+          '    <div class="all-year"><div class="all-bar" style="height: 78%"></div><b>384</b><em>2025</em></div>',
+          '    <div class="all-year"><div class="all-bar" style="height: 92%"></div><b>428</b><em>2026</em></div>',
+          "  </div>",
+          "</div>"
+        ].join("");
+      }
+
+      function formatNumber(n) {
+        return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      }
+
+      function renderMotto(animate) {
+        var data = DATA[state.mode];
+        var quote = data.quotes[state.quoteIndex % data.quotes.length];
+        var apply = function () {
+          quoteEl.textContent = quote;
+          evidenceEl.innerHTML = data.evidence.map(function (item) {
+            return "<span>" + item + "</span>";
+          }).join("<i></i>");
+          mottoRangeEl.textContent = data.mottoRange;
+          quoteEl.classList.remove("is-switching");
+        };
+        if (!animate) {
+          apply();
+          return;
+        }
+        quoteEl.classList.add("is-switching");
+        window.setTimeout(apply, 190);
+      }
+
+      function renderMode(nextMode, animateQuote) {
+        if (nextMode) {
+          state.mode = nextMode;
+          state.quoteIndex = 0;
+        }
+        var data = DATA[state.mode];
+
+        tabs.forEach(function (tab) {
+          var active = tab.getAttribute("data-mode") === state.mode;
+          tab.classList.toggle("is-active", active);
+          tab.setAttribute("aria-selected", String(active));
+        });
+
+        rangeLabel.textContent = data.range;
+        controls.style.visibility = state.mode === "all" ? "hidden" : "visible";
+        footEl.textContent = data.foot;
+
+        if (state.mode === "week") viewEl.innerHTML = renderWeek();
+        else if (state.mode === "month") viewEl.innerHTML = renderMonth();
+        else if (state.mode === "year") viewEl.innerHTML = renderYear();
+        else viewEl.innerHTML = renderAll();
+
+        sideScope.textContent = data.scope;
+        statRecords.textContent = formatNumber(data.records);
+        statNotes.textContent = formatNumber(data.notes);
+        statNet.textContent = formatNumber(data.net);
+        resultsCount.textContent = "共 " + formatNumber(data.records) + " 条记录 · " + (state.mode === "all" ? "全部时间" : data.range);
+
+        timelineDefault.hidden = state.mode === "week";
+        timelineWeek.hidden = state.mode !== "week";
+
+        renderMotto(animateQuote);
+      }
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          renderMode(tab.getAttribute("data-mode"), false);
+        });
+      });
+
+      againBtn.addEventListener("click", function () {
+        state.quoteIndex += 1;
+        renderMotto(true);
+      });
+
+      renderMode("month", false);
+    })();
+  </script>
+</body>
+</html>
